@@ -15,12 +15,13 @@ use tungstenite::protocol::WebSocketConfig;
 
 use crate::channel::Channel;
 use crate::hud::Label;
+use crate::lang::Words;
 use crate::motion::Motion;
 use crate::mouse::{Mode, Screen};
-use crate::{network, store, with_tokens};
+use crate::{fill, network, store};
 
 static PAGE: LazyLock<String> = LazyLock::new(|| {
-    with_tokens(include_str!("phone.html"))
+    fill(include_str!("phone.html"))
         .replace("/* awake */", include_str!("awake.b64"))
         .replace("/* noise */", include_str!("noise.min.js"))
 });
@@ -90,7 +91,7 @@ pub enum Command {
 }
 
 struct Device {
-    name: &'static str,
+    name: Words,
     stream: TcpStream,
 }
 
@@ -277,21 +278,53 @@ impl Server {
 impl Device {
     fn describe(&self) -> String {
         match self.stream.peer_addr() {
-            Ok(address) => format!("{} · {}", self.name, address.ip()),
-            Err(_) => self.name.to_owned(),
+            Ok(address) => format!("{} · {}", self.name.get(), address.ip()),
+            Err(_) => self.name.get().to_owned(),
         }
     }
 }
 
-fn identify(agent: &str) -> (&'static str, Label) {
+fn identify(agent: &str) -> (Words, Label) {
     if agent.contains("iPhone") {
-        ("iPhone", Label("iphone", "iPhone 연결됨"))
+        (
+            Words("iPhone", "iPhone", "iPhone"),
+            Label(
+                "iphone",
+                Words("iPhone connected", "iPhone 연결됨", "iPhoneが接続しました"),
+            ),
+        )
     } else if agent.contains("iPad") {
-        ("iPad", Label("ipad", "iPad 연결됨"))
+        (
+            Words("iPad", "iPad", "iPad"),
+            Label(
+                "ipad",
+                Words("iPad connected", "iPad 연결됨", "iPadが接続しました"),
+            ),
+        )
     } else if agent.contains("Android") {
-        ("Android", Label("candybarphone", "Android 연결됨"))
+        (
+            Words("Android", "Android", "Android"),
+            Label(
+                "candybarphone",
+                Words(
+                    "Android connected",
+                    "Android 연결됨",
+                    "Androidが接続しました",
+                ),
+            ),
+        )
     } else {
-        ("다른 기기", Label("desktopcomputer", "다른 기기 연결됨"))
+        (
+            Words("Another device", "다른 기기", "別のデバイス"),
+            Label(
+                "desktopcomputer",
+                Words(
+                    "Another device connected",
+                    "다른 기기 연결됨",
+                    "別のデバイスが接続しました",
+                ),
+            ),
+        )
     }
 }
 

@@ -6,7 +6,7 @@ Use a phone as a trackpad for a Mac. The phone only needs a browser.
     open "dist/Phone Trackpad.app"
 
 The window closes by itself once a phone connects. Closing it keeps the app running; open the app again to get the window back, or press
-종료 to quit.
+**Quit** to stop it.
 
 To install it in /Applications and start it at login, run `./install.sh`. To undo that, run
 `./install.sh --remove`.
@@ -34,25 +34,28 @@ the permission is lost on every rebuild. Set `SIGN_IDENTITY` to use another cert
 
 The bar at the bottom switches the mode without looking: flick left for the keyboard, up for
 presenting, right for media and down for the cursor. Hold it to see the directions, or tap it for
-the full list. The Mac names the new mode beside the cursor.
+all modes and settings. The Mac names the new mode beside the cursor.
 
-- **커서**: the trackpad. Slide along the right edge to scroll with one finger.
-- **키보드**: opens the phone keyboard and types on the Mac, with esc, tab and arrow keys. With the
+- **Cursor**: the trackpad. Slide along the right edge to scroll with one finger.
+- **Keyboard**: opens the phone keyboard and types on the Mac, with esc, tab and arrow keys. With the
   second cursor on, text goes to the app it last clicked.
-- **프레젠테이션**: next and previous slide, a timer, blank screen and exit, for the front app. Press and
+- **Slides**: next and previous slide, a timer, blank screen and exit, for the front app. Press and
   move for a red pointer. A silent looping video keeps the phone awake.
-- **미디어**: play, skip, mute and volume, for whichever app is playing.
+- **Media**: play, skip, mute and volume, for whichever app is playing.
 
-"버튼 햅틱" in the list makes the presentation and media buttons tick on an iPhone (off by default).
+"Button haptics" in the panel makes the presentation and media buttons tick on an iPhone (off by default).
 
-"스크롤 전용" in the list makes one finger scroll instead of moving the cursor. Taps still click,
+"Scroll only" in the panel makes one finger scroll instead of moving the cursor. Taps still click,
 except while the page is coasting, when a tap only stops it.
 
-"별도 커서" in the list turns the second, orange cursor on (default) or off. It clicks, drags and
+"Second cursor" in the panel turns the second, orange cursor on (default) or off. It clicks, drags and
 scrolls the window below it without moving the system cursor or changing the front app.
 It relies on undocumented event fields, so a macOS update may break it. Hover effects
 and drags between apps do not work in this mode. Clicks on menus and the desktop borrow
 the system cursor for a moment.
+
+The app speaks English, Korean and Japanese: the phone page follows the phone, the rest follows the
+Mac. The texts are in `src/text.js`, and `cd web && npm test` finds missing ones.
 
 ## Security
 
@@ -66,7 +69,7 @@ A connected phone controls the whole Mac, so treat the QR code like a password.
   page that gives the code away. Use the app only on networks you trust.
 - Phones can only connect over Wi-Fi or Ethernet networks you allowed in the window. Networks are
   told apart by their router, and VPN addresses are never answered.
-- 새 QR 만들기 in the window cuts off every phone and makes the old code useless.
+- **New code** in the window cuts off every phone and makes the old code useless.
 - The Mac shows a label whenever a phone connects, and the window lists the connected ones.
 
 The app listens on port 8787. The code and the allowed networks are kept in

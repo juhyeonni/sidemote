@@ -3,6 +3,7 @@ use objc2_core_graphics::{CGEvent, CGEventTapLocation};
 use objc2_foundation::NSPoint;
 
 use crate::hud::Label;
+use crate::lang::Words;
 
 // From IOKit/hidsystem: the subtype of media key events and the NX_KEYTYPE codes.
 const MEDIA_KEYS: i16 = 8;
@@ -11,12 +12,24 @@ const KEY_UP: isize = 0xb;
 
 pub fn label(name: &str) -> Option<Label> {
     Some(match name {
-        "volume-up" => Label("speaker.wave.3.fill", "볼륨 높임"),
-        "volume-down" => Label("speaker.wave.1.fill", "볼륨 낮춤"),
-        "mute" => Label("speaker.slash.fill", "음소거"),
-        "play" => Label("playpause.fill", "재생 / 일시정지"),
-        "next" => Label("forward.end.fill", "다음 곡"),
-        "previous" => Label("backward.end.fill", "이전 곡"),
+        "volume-up" => Label(
+            "speaker.wave.3.fill",
+            Words("Volume up", "볼륨 높임", "音量を上げました"),
+        ),
+        "volume-down" => Label(
+            "speaker.wave.1.fill",
+            Words("Volume down", "볼륨 낮춤", "音量を下げました"),
+        ),
+        "mute" => Label("speaker.slash.fill", Words("Mute", "음소거", "消音")),
+        "play" => Label(
+            "playpause.fill",
+            Words("Play / pause", "재생 / 일시정지", "再生 / 一時停止"),
+        ),
+        "next" => Label("forward.end.fill", Words("Next track", "다음 곡", "次の曲")),
+        "previous" => Label(
+            "backward.end.fill",
+            Words("Previous track", "이전 곡", "前の曲"),
+        ),
         _ => return None,
     })
 }

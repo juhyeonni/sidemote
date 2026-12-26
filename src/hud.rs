@@ -7,6 +7,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 
+use crate::lang::Words;
 use crate::mouse::display_at;
 use crate::overlay::floating_window;
 
@@ -19,7 +20,7 @@ const OFFSET: f64 = 44.0;
 
 /// An SF Symbol and a word for something the phone just did.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Label(pub &'static str, pub &'static str);
+pub struct Label(pub &'static str, pub Words);
 
 /// Says what the phone just did, so nobody has to look at the phone.
 pub struct Hud {
@@ -65,7 +66,7 @@ impl Hud {
     }
 
     pub fn show(&self, Label(symbol, name): Label, x: f64, y: f64) {
-        let name = NSString::from_str(name);
+        let name = NSString::from_str(name.get());
         let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
             &NSString::from_str(symbol),
             Some(&name),

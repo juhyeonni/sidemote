@@ -1,6 +1,7 @@
 mod awake;
 mod channel;
 mod hud;
+mod lang;
 mod media;
 mod motion;
 mod mouse;
@@ -41,8 +42,16 @@ const SCROLL_LINGER: Duration = Duration::from_millis(160);
 const HUD_TIME: Duration = Duration::from_millis(1100);
 const IDLE_CHECK: Duration = Duration::from_secs(15);
 
-fn with_tokens(page: &str) -> String {
+/// Puts what both pages share into one of them.
+fn fill(page: &str) -> String {
     page.replace("/* tokens */", include_str!("tokens.css"))
+        .replace("/* text */", include_str!("text.js"))
+}
+
+/// The web view reports the languages of the app bundle, not of the Mac.
+fn window_page() -> String {
+    let language = format!("<html data-lang=\"{}\"", lang::code());
+    fill(include_str!("window.html")).replacen("<html", &language, 1)
 }
 
 fn qr_svg(url: &str) -> String {
@@ -122,7 +131,7 @@ fn main() {
         .expect("create window");
     let proxy = event_loop.create_proxy();
     let webview = WebViewBuilder::new()
-        .with_html(with_tokens(include_str!("window.html")))
+        .with_html(window_page())
         .with_ipc_handler(move |request| match request.body().as_str() {
             "permission" => permission::request(),
             "quit" => {

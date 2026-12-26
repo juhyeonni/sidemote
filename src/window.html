@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Phone Trackpad</title>
@@ -8,13 +8,14 @@
 /* tokens */
 </style>
 <style>
+  :lang(ko) { word-break: keep-all; }
   :root { --color-qr-paper: #ffffff; --color-qr-ink: #000000; }
   @media (prefers-color-scheme: dark) { :root { --color-qr-paper: #e5e5ea; } }
   body {
     margin: 0; min-height: 100vh; box-sizing: border-box; padding: var(--space-xl);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xl);
     font-family: var(--font-sans); text-align: center;
-    background: var(--color-surface); color: var(--color-label); word-break: keep-all;
+    background: var(--color-surface); color: var(--color-label);
     -webkit-user-select: none; user-select: none; cursor: default;
   }
   #qr { width: 15rem; height: 15rem; border-radius: var(--radius-md); overflow: hidden; background: var(--color-qr-paper); color: var(--color-qr-ink); }
@@ -45,15 +46,18 @@
 </style>
 </head>
 <body>
-  <div id="qr" role="img" aria-label="폰 접속용 QR 코드" hidden></div>
+  <div id="qr" role="img" aria-label="QR code for the phone" hidden></div>
   <div id="message" role="status">
     <h1><span id="icon"></span><span id="status"></span></h1>
     <p id="hint"></p>
   </div>
-  <button id="allow" hidden>손쉬운 사용 설정 열기</button>
-  <button id="network" hidden>이 네트워크 허용</button>
-  <button id="renew" class="quiet" hidden>새 QR 만들기</button>
-  <button id="quit" class="quiet">종료</button>
+  <button id="allow" hidden>Open Accessibility settings</button>
+  <button id="network" hidden>Allow this network</button>
+  <button id="renew" class="quiet" hidden>New code</button>
+  <button id="quit" class="quiet">Quit</button>
+<script id="text">
+/* text */
+</script>
 <script>
 const $ = id => document.getElementById(id)
 let shown = ''
@@ -68,7 +72,7 @@ let doubt = 0
 function askRenew(sure) {
   clearTimeout(doubt)
   $('renew').classList.toggle('sure', sure)
-  $('renew').textContent = sure ? '연결된 폰을 모두 끊고 만들기' : '새 QR 만들기'
+  $('renew').textContent = sure ? t('Disconnect all phones and renew') : t('New code')
   if (sure) doubt = setTimeout(() => askRenew(false), 4000)
 }
 $('renew').onclick = () => {
@@ -78,12 +82,12 @@ $('renew').onclick = () => {
 }
 
 function describe({ error, online, trusted, allowed, devices }) {
-  if (error) return ['시작하지 못했습니다', `다른 Phone Trackpad가 켜져 있으면 종료하고 다시 여세요. (${error})`]
-  if (!trusted) return ['손쉬운 사용 권한이 필요합니다', '폰의 움직임과 클릭을 Mac에 전달하는 데 씁니다. 목록에서 Phone Trackpad를 켜세요.']
-  if (!online) return ['네트워크에 연결되어 있지 않습니다', 'Mac을 폰과 같은 Wi-Fi에 연결하세요.']
-  if (!allowed) return ['처음 보는 네트워크입니다', '집처럼 믿는 네트워크에서만 허용하세요. 같은 네트워크의 다른 사람이 신호를 엿볼 수 있습니다. 허용하기 전에는 폰이 접속할 수 없습니다.']
-  if (devices.length) return ['폰 연결됨', connectedHint]
-  return ['폰 카메라로 QR을 찍으세요', '폰과 Mac이 같은 Wi-Fi에 있어야 합니다.']
+  if (error) return [t('Could not start'), t('If another Phone Trackpad is running, quit it and open this one again. ({error})', { error })]
+  if (!trusted) return [t('Accessibility permission needed'), t('It passes the phone’s movements and clicks to the Mac. Turn on Phone Trackpad in the list.')]
+  if (!online) return [t('No network'), t('Connect the Mac to the same Wi-Fi as the phone.')]
+  if (!allowed) return [t('New network'), t('Allow only networks you trust, like the one at home. Phones cannot connect until you do.')]
+  if (devices.length) return [t('Phone connected'), connectedHint]
+  return [t('Scan with the phone’s camera'), t('The phone and the Mac must be on the same Wi-Fi.')]
 }
 
 let counter = 0
@@ -91,7 +95,7 @@ let counter = 0
 window.countdown = seconds => {
   clearInterval(counter)
   const tick = () => {
-    $('hint').textContent = seconds > 0 ? `${seconds}초 후 창이 닫힙니다.` : connectedHint
+    $('hint').textContent = seconds > 0 ? t('Closing in {seconds}', { seconds }) : connectedHint
     if (seconds-- <= 0) clearInterval(counter)
   }
   counter = setInterval(tick, 1000)

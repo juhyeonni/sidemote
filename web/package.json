@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild noise.js --bundle --minify --format=iife --global-name=Noise --target=safari16 --legal-comments=inline --outfile=../src/noise.min.js"
+    "build": "esbuild noise.js --bundle --minify --format=iife --global-name=Noise --target=safari16 --legal-comments=inline --outfile=../src/noise.min.js",
+    "test": "node --test"
   },
   "dependencies": {
     "@noble/ciphers": "2.5.0",

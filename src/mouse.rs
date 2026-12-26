@@ -13,6 +13,7 @@ use foreign_types::ForeignType;
 use serde::Deserialize;
 
 use crate::hud::Label;
+use crate::lang::Words;
 use crate::separate::Target;
 
 const HID: CGEventTapLocation = CGEventTapLocation::HID;
@@ -83,10 +84,10 @@ pub enum Mode {
 impl Mode {
     pub fn label(self) -> Label {
         match self {
-            Self::Cursor => Label("cursorarrow", "커서"),
-            Self::Keyboard => Label("keyboard", "키보드"),
-            Self::Present => Label("play.rectangle", "프레젠테이션"),
-            Self::Media => Label("music.note", "미디어"),
+            Self::Cursor => Label("cursorarrow", Words("Cursor", "커서", "カーソル")),
+            Self::Keyboard => Label("keyboard", Words("Keyboard", "키보드", "キーボード")),
+            Self::Present => Label("play.rectangle", Words("Slides", "발표", "スライド")),
+            Self::Media => Label("music.note", Words("Media", "미디어", "メディア")),
         }
     }
 }
@@ -340,8 +341,18 @@ impl Mouse {
         };
         // Mission Control and App Exposé announce themselves.
         match direction {
-            "left" => self.show_label(Label("arrow.left", "왼쪽 데스크탑")),
-            "right" => self.show_label(Label("arrow.right", "오른쪽 데스크탑")),
+            "left" => self.show_label(Label(
+                "arrow.left",
+                Words("Desktop on the left", "왼쪽 데스크탑", "左のデスクトップ"),
+            )),
+            "right" => self.show_label(Label(
+                "arrow.right",
+                Words(
+                    "Desktop on the right",
+                    "오른쪽 데스크탑",
+                    "右のデスクトップ",
+                ),
+            )),
             _ => {}
         }
         let control = CGEventFlags::CGEventFlagControl;
@@ -415,10 +426,13 @@ impl Mouse {
     /// Command-[ and Command-], which browsers and Finder use for back and forward.
     pub fn navigate(&mut self, direction: &str) {
         let (code, label) = match direction {
-            "back" => (KeyCode::ANSI_LEFT_BRACKET, Label("chevron.left", "뒤로")),
+            "back" => (
+                KeyCode::ANSI_LEFT_BRACKET,
+                Label("chevron.left", Words("Back", "뒤로", "戻る")),
+            ),
             "forward" => (
                 KeyCode::ANSI_RIGHT_BRACKET,
-                Label("chevron.right", "앞으로"),
+                Label("chevron.right", Words("Forward", "앞으로", "進む")),
             ),
             _ => return,
         };

@@ -1,20 +1,22 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <title>Trackpad</title>
 <!-- Icons: Lucide, ISC license -->
 <style>
 /* tokens */
 </style>
 <style>
+  :lang(ko) { word-break: keep-all; }
   html, body {
     margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
     background: var(--color-background); color: var(--color-label); font-family: var(--font-sans);
-    word-break: keep-all;
   }
   button {
     border: 0; font-family: inherit; touch-action: manipulation;
@@ -70,7 +72,13 @@
     touch-action: none; -webkit-touch-callout: none;
   }
   .typing #mode { min-height: var(--control-default); }
-  #mode svg:not([data-active]) { display: none; }
+  #mode { position: relative; }
+  #mode svg[data-for]:not([data-active]) { display: none; }
+  .way { position: absolute; width: 1rem; height: 1rem; color: var(--color-label-secondary); }
+  .way.left { left: calc(50% - 3.5rem); }
+  .way.right { right: calc(50% - 3.5rem); }
+  .way.up { top: var(--space-xs); }
+  .knows-flick .way, .typing .way { display: none; }
   #edge {
     position: absolute; top: 50%; right: var(--space-xs); width: .25rem; height: 6rem; transform: translateY(-50%);
     border-radius: var(--radius-full); background: var(--color-fill); pointer-events: none;
@@ -90,20 +98,41 @@
   #guide [data-to=media] { grid-area: 2 / 3; }
   #guide [data-to=cursor] { grid-area: 3 / 2; }
   #menu {
-    box-sizing: border-box; min-width: min(15rem, 100%); max-width: 100%; padding: var(--space-sm); pointer-events: auto;
-    background: var(--color-fill); border-radius: var(--radius-lg);
+    box-sizing: border-box; width: 100%; max-width: 26rem; padding: var(--space-sm); pointer-events: auto;
     max-height: calc(100vh - 7rem); max-height: calc(100dvh - 7rem); overflow-y: auto;
+    background: var(--color-surface); border-radius: var(--radius-lg);
   }
   #menu[hidden], #dismiss[hidden] { display: none; }
-  #menu button {
-    display: flex; align-items: center; gap: var(--space-md); box-sizing: border-box; width: 100%;
-    min-height: var(--control-default); padding: var(--space-xs) var(--space-md); text-align: start;
-    background: none; color: var(--color-label); border-radius: var(--radius-md);
+  #modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: var(--space-xs); }
+  #modes button {
+    display: grid; justify-items: center; align-content: center; gap: var(--space-xs); min-height: 4.5rem;
+    padding: var(--space-sm) 0; background: none; color: var(--color-label); border-radius: var(--radius-md);
+    font-size: var(--text-footnote-size); line-height: var(--text-footnote-line);
+  }
+  #modes button[aria-checked=true] { background: var(--color-accent-fill); color: var(--color-on-accent-fill); font-weight: 600; }
+  #menu label {
+    display: none; align-items: center; justify-content: space-between; gap: var(--space-md);
+    min-height: var(--control-default); padding: 0 var(--space-md);
     font-size: var(--text-body-size); line-height: var(--text-body-line);
   }
-  #menu button[aria-checked=true] { font-weight: 600; }
-  #menu button[aria-checked=true]::after { content: "✓"; margin-inline-start: auto; }
-  #dismiss { position: fixed; inset: 0; touch-action: none; }
+  #modes + label { margin-top: var(--space-sm); }
+  body[data-mode=cursor] #menu [data-in~=cursor],
+  body[data-mode=keyboard] #menu [data-in~=keyboard],
+  body[data-mode=present] #menu [data-in~=present],
+  body[data-mode=media] #menu [data-in~=media] { display: flex; }
+  #menu input { flex: none; min-width: 1.5rem; min-height: 1.5rem; margin: 0; accent-color: var(--color-switch); }
+  #menu #help {
+    display: block; min-height: var(--control-default); margin-inline-start: auto; padding: 0 var(--space-md);
+    background: none; color: var(--color-label-secondary);
+    font-size: var(--text-subhead-size); line-height: var(--text-subhead-line);
+  }
+  #dismiss { position: fixed; inset: 0; touch-action: none; background: var(--color-scrim); }
+  /* Safari colours its bars after what is fixed to the edges of the page. */
+  body::before, body::after {
+    content: ""; position: fixed; left: 0; right: 0; height: 6px; z-index: -1; background: var(--color-background); pointer-events: none;
+  }
+  body::before { top: 0; }
+  body::after { bottom: 0; }
   #media {
     position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; gap: var(--space-3xl);
     padding: var(--space-lg) var(--space-lg) 6rem; touch-action: none; -webkit-user-select: none; user-select: none;
@@ -180,93 +209,98 @@
 </style>
 </head>
 <body>
-<main id="pad"><div id="message" role="status"><p id="status">연결 중…</p><p id="hint"></p></div><div id="edge"></div></main>
-<input id="field" type="text" aria-label="Mac에 입력" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-<section id="media" aria-label="미디어 리모컨">
+<main id="pad"><div id="message" role="status"><p id="status">Connecting…</p><p id="hint"></p></div><div id="edge"></div></main>
+<input id="field" type="text" aria-label="Type on the Mac" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+<section id="media" aria-label="Media remote">
   <div>
-    <button data-media="previous" aria-label="이전 곡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20 9 12l10-8zM5 19V5"/></svg></button>
-    <button data-media="play" class="main" aria-label="재생 또는 일시정지"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 9 7-9 7zM17 5v14M21 5v14"/></svg></button>
-    <button data-media="next" aria-label="다음 곡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8zM19 5v14"/></svg></button>
+    <button data-media="previous" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20 9 12l10-8zM5 19V5"/></svg></button>
+    <button data-media="play" class="main" aria-label="Play or pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 9 7-9 7zM17 5v14M21 5v14"/></svg></button>
+    <button data-media="next" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8zM19 5v14"/></svg></button>
   </div>
   <div>
-    <button data-media="volume-down" aria-label="볼륨 낮추기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5"/></svg></button>
-    <button data-media="mute" aria-label="음소거"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg></button>
-    <button data-media="volume-up" aria-label="볼륨 높이기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
+    <button data-media="volume-down" aria-label="Volume down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5"/></svg></button>
+    <button data-media="mute" aria-label="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg></button>
+    <button data-media="volume-up" aria-label="Volume up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
   </div>
-  <p>위아래로 밀면 볼륨이 바뀝니다.</p>
+  <p>Slide up or down to change the volume.</p>
 </section>
-<section id="deck" aria-label="프레젠테이션 리모컨">
+<section id="deck" aria-label="Slide remote">
   <div>
-    <button id="timer" aria-label="발표 시간" aria-pressed="false">0:00</button>
-    <button id="reset" aria-label="시간 초기화"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"/></svg></button>
-    <button data-press="period" aria-label="화면 검게"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 1.2-1.8M22 15V5a2 2 0 0 0-2-2H9M8 21h8M12 17v4M2 2l20 20"/></svg></button>
-    <button data-press="esc" aria-label="발표 끝내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <button id="timer" aria-label="Elapsed time" aria-pressed="false">0:00</button>
+    <button id="reset" aria-label="Reset the time"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"/></svg></button>
+    <button data-press="period" aria-label="Blank the screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 1.2-1.8M22 15V5a2 2 0 0 0-2-2H9M8 21h8M12 17v4M2 2l20 20"/></svg></button>
+    <button data-press="esc" aria-label="End the slideshow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   </div>
   <div>
-    <button data-slide="left" aria-label="이전 슬라이드"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-    <button data-slide="right" aria-label="다음 슬라이드"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+    <button data-slide="left" aria-label="Previous slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button data-slide="right" aria-label="Next slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
   </div>
 </section>
 <div id="dismiss" hidden></div>
 <div id="guide" aria-hidden="true" hidden>
-  <div data-to="present"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg>발표</div>
-  <div data-to="keyboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg>키보드</div>
-  <div data-to="media"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>미디어</div>
-  <div data-to="cursor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>커서</div>
+  <div data-to="present"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg>Slides</div>
+  <div data-to="keyboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg>Keyboard</div>
+  <div data-to="media"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</div>
+  <div data-to="cursor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>Cursor</div>
 </div>
 <div id="bar">
   <div id="keys">
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
-    <button data-key="left" aria-label="왼쪽">←</button>
-    <button data-key="up" aria-label="위">↑</button>
-    <button data-key="down" aria-label="아래">↓</button>
-    <button data-key="right" aria-label="오른쪽">→</button>
-    <button id="keyboard" aria-label="폰 키보드" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button data-key="left" aria-label="Left">←</button>
+    <button data-key="up" aria-label="Up">↑</button>
+    <button data-key="down" aria-label="Down">↓</button>
+    <button data-key="right" aria-label="Right">→</button>
+    <button id="keyboard" aria-label="Phone keyboard" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
   </div>
-  <div id="menu" role="menu" aria-label="모드" hidden>
-    <button role="menuitemradio" data-mode="cursor" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>커서</button>
-    <button role="menuitemradio" data-mode="keyboard" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg>키보드</button>
-    <button role="menuitemradio" data-mode="present" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg>프레젠테이션</button>
-    <button role="menuitemradio" data-mode="media" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>미디어</button>
-    <button role="menuitemcheckbox" id="separate" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.2 9 17l2-5.5 5.5-2zM18 14v7M14.5 17.5h7"/></svg>별도 커서</button>
-    <button role="menuitemcheckbox" id="scroll" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 18l4 4 4-4M8 6l4-4 4 4"/></svg>스크롤 전용</button>
-    <button role="menuitemcheckbox" id="haptic" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 8 2 2-2 2 2 2-2 2M22 8l-2 2 2 2-2 2 2 2"/><rect x="8" y="5" width="8" height="14" rx="1"/></svg>버튼 햅틱</button>
-    <button role="menuitem" id="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></svg>도움말</button>
+  <div id="menu" role="group" aria-label="Mode and settings" hidden>
+    <div id="modes" role="radiogroup" aria-label="Mode">
+      <button role="radio" data-mode="cursor" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>Cursor</button>
+      <button role="radio" data-mode="keyboard" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg>Keyboard</button>
+      <button role="radio" data-mode="present" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg>Slides</button>
+      <button role="radio" data-mode="media" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</button>
+    </div>
+    <label data-in="cursor keyboard">Second cursor<input type="checkbox" switch id="separate"></label>
+    <label data-in="cursor">Scroll only<input type="checkbox" switch id="scroll"></label>
+    <label data-in="present media">Button haptics<input type="checkbox" switch id="haptic"></label>
+    <button id="help">Help</button>
   </div>
-  <button id="mode" aria-label="모드 바꾸기" aria-haspopup="menu" aria-expanded="false"><svg data-for="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg><svg data-for="keyboard" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg><svg data-for="present" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg><svg data-for="media" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
+  <button id="mode" aria-label="Change mode" aria-haspopup="menu" aria-expanded="false"><svg class="way left" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><svg class="way up" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg><svg class="way right" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><svg data-for="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg><svg data-for="keyboard" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg><svg data-for="present" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg><svg data-for="media" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
 </div>
 <dialog id="gestures" aria-labelledby="gestures-title">
-  <header><h1 id="gestures-title" tabindex="-1" autofocus>도움말</h1><button id="close">닫기</button></header>
+  <header><h1 id="gestures-title" tabindex="-1" autofocus>Help</h1><button id="close">Close</button></header>
   <dl>
-    <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.2 9 17l2-5.5 5.5-2zM18 14v7M14.5 17.5h7"/></svg>별도 커서</dt><dd>마우스와 따로 움직이는 커서</dd></div>
-    <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 18l4 4 4-4M8 6l4-4 4 4"/></svg>스크롤 전용</dt><dd>한 손가락으로 스크롤</dd></div>
-    <div><dt>발표 화면을 누른 채 움직이기</dt><dd>빨간 포인터</dd></div>
+    <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.2 9 17l2-5.5 5.5-2zM18 14v7M14.5 17.5h7"/></svg>Second cursor</dt><dd>Moves apart from the mouse</dd></div>
+    <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 18l4 4 4-4M8 6l4-4 4 4"/></svg>Scroll only</dt><dd>Scroll with one finger</dd></div>
+    <div><dt>Hold and move on the slide buttons</dt><dd>Red pointer</dd></div>
   </dl>
   <dl>
-    <div><dt>아래 바 누르기</dt><dd>모드 목록</dd></div>
-    <div><dt>아래 바에서 왼쪽으로 튕기기</dt><dd>키보드</dd></div>
-    <div><dt>위로 튕기기</dt><dd>프레젠테이션</dd></div>
-    <div><dt>오른쪽으로 튕기기</dt><dd>미디어</dd></div>
-    <div><dt>아래로 튕기기</dt><dd>커서</dd></div>
+    <div><dt>Tap the bar</dt><dd>Modes and settings</dd></div>
+    <div><dt>Flick the bar left</dt><dd>Keyboard</dd></div>
+    <div><dt>Flick it up</dt><dd>Slides</dd></div>
+    <div><dt>Flick it right</dt><dd>Media</dd></div>
+    <div><dt>Flick it down</dt><dd>Cursor</dd></div>
   </dl>
   <dl>
-    <div><dt>오른쪽 가장자리를 위아래로</dt><dd>스크롤</dd></div>
-    <div><dt>한 손가락</dt><dd>커서 이동</dd></div>
-    <div><dt>탭</dt><dd>클릭</dd></div>
-    <div><dt>두 손가락 탭</dt><dd>우클릭</dd></div>
-    <div><dt>두 손가락 벌리기 · 오므리기</dt><dd>확대 · 축소</dd></div>
-    <div><dt>두 손가락으로 두 번 탭</dt><dd>그 부분 확대</dd></div>
-    <div><dt>두 손가락 밀기</dt><dd>스크롤</dd></div>
-    <div><dt>왼쪽 끝에서 안으로 넘기기</dt><dd>뒤로</dd></div>
-    <div><dt>오른쪽 끝에서 안으로 넘기기</dt><dd>앞으로</dd></div>
-    <div><dt>두 손가락으로 옆으로 휙</dt><dd>뒤로 · 앞으로</dd></div>
-    <div><dt>탭하고 다시 대고 잠깐 멈췄다 끌기</dt><dd>드래그</dd></div>
-    <div><dt>세 손가락 좌우</dt><dd>데스크탑 전환</dd></div>
-    <div><dt>세 손가락 위</dt><dd>Mission Control</dd></div>
-    <div><dt>세 손가락 아래</dt><dd>App Exposé</dd></div>
+    <div><dt>Slide along the right edge</dt><dd>Scroll</dd></div>
+    <div><dt>One finger</dt><dd>Move the cursor</dd></div>
+    <div><dt>Tap</dt><dd>Click</dd></div>
+    <div><dt>Two-finger tap</dt><dd>Right click</dd></div>
+    <div><dt>Two fingers apart or together</dt><dd>Zoom in or out</dd></div>
+    <div><dt>Two-finger double tap</dt><dd>Smart zoom</dd></div>
+    <div><dt>Two fingers up or down</dt><dd>Scroll</dd></div>
+    <div><dt>Swipe in from the left edge</dt><dd>Back</dd></div>
+    <div><dt>Swipe in from the right edge</dt><dd>Forward</dd></div>
+    <div><dt>Two-finger swipe sideways</dt><dd>Back or forward</dd></div>
+    <div><dt>Tap, touch again, pause, then move</dt><dd>Drag</dd></div>
+    <div><dt>Three fingers left or right</dt><dd>Switch desktops</dd></div>
+    <div><dt>Three fingers up</dt><dd>Mission Control</dd></div>
+    <div><dt>Three fingers down</dt><dd>App Exposé</dd></div>
   </dl>
 </dialog>
+<script id="text">
+/* text */
+</script>
 <script id="noise">
 /* noise */
 </script>
@@ -286,11 +320,11 @@ const SLOP = { 1: 4, 2: 6, 3: 10 }
 const pad = document.getElementById('pad')
 const hint = document.getElementById('hint')
 const token = location.hash.slice(1)
-const READY_HINT = '화면 전체가 트랙패드입니다.'
+const READY_HINT = t('The whole screen is a trackpad.')
 const HINT_MS = 2500
-const WAITING_HINT = 'Mac에서 Phone Trackpad가 켜져 있고 같은 Wi-Fi인지 확인하세요.'
-const OLD_TOKEN_HINT = 'QR이 바뀐 것 같습니다. Mac의 Phone Trackpad 창에 있는 QR을 다시 찍으세요.'
-const NO_TOKEN_HINT = 'Mac의 Phone Trackpad 창에 있는 QR을 카메라로 찍으세요.'
+const WAITING_HINT = t('Check that Phone Trackpad is running on the Mac and both are on the same Wi-Fi.')
+const OLD_TOKEN_HINT = t('The code seems to have changed. Scan the one in the Phone Trackpad window on the Mac again.')
+const NO_TOKEN_HINT = t('Scan the code in the Phone Trackpad window on the Mac with the camera.')
 const gestures = document.getElementById('gestures')
 document.getElementById('help').onclick = () => {
   openMenu(false)
@@ -301,27 +335,23 @@ gestures.onclick = e => { if (e.target === gestures) gestures.close() }
 
 const options = { scroll: false, separate: true, haptic: false }
 
-function setupOption(name, label, onChange) {
-  const button = document.getElementById(name)
-  const show = () => button.setAttribute('aria-checked', options[name])
+function setupOption(name, onChange) {
+  const input = document.getElementById(name)
   const saved = localStorage.getItem(`mode-${name}`)
   if (saved) options[name] = saved === '1'
-  show()
-  button.onclick = () => {
-    options[name] = !options[name]
+  input.checked = options[name]
+  input.onchange = () => {
+    options[name] = input.checked
     localStorage.setItem(`mode-${name}`, options[name] ? '1' : '0')
-    show()
-    openMenu(false)
-    if (ready) showHint(`${label} ${options[name] ? '켜짐' : '꺼짐'}`)
     onChange?.()
   }
 }
 
-setupOption('haptic', '버튼 햅틱', () => showHaptics())
-setupOption('scroll', '스크롤 전용')
-setupOption('separate', '별도 커서', () => showSeparate())
+setupOption('haptic', () => showHaptics())
+setupOption('scroll')
+setupOption('separate', () => showSeparate())
 
-const MODES = { cursor: '커서', keyboard: '키보드', present: '프레젠테이션', media: '미디어' }
+const MODES = { cursor: t('Cursor'), keyboard: t('Keyboard'), present: t('Slides'), media: t('Media') }
 const menu = document.getElementById('menu')
 const dismiss = document.getElementById('dismiss')
 const modeButton = document.getElementById('mode')
@@ -422,8 +452,10 @@ function setupModeBar() {
     }
     if (e.type === 'touchcancel' || state === 'move') return
     const next = modeToward(dx, dy)
-    if (next) setMode(next)
-    else if (state === 'deciding' && Math.hypot(dx, dy) < STILL_PX) openMenu(menu.hidden)
+    if (next) {
+      setMode(next)
+      learnFlick()
+    } else if (state === 'deciding' && Math.hypot(dx, dy) < STILL_PX) openMenu(menu.hidden)
   }
   modeButton.addEventListener('touchend', finish, { passive: false })
   modeButton.addEventListener('touchcancel', finish, { passive: false })
@@ -431,7 +463,17 @@ function setupModeBar() {
   modeButton.onclick = () => openMenu(menu.hidden)
 }
 
+// The arrows on the bar have done their job after a few flicks.
+const FLICKS_TO_LEARN = 5
+
+function learnFlick(count = 1) {
+  const flicks = Number(localStorage.getItem('flicks')) + count
+  localStorage.setItem('flicks', flicks)
+  document.body.classList.toggle('knows-flick', flicks >= FLICKS_TO_LEARN)
+}
+
 function setupMenu() {
+  learnFlick(0)
   setupModeBar()
   dismiss.addEventListener('pointerdown', () => openMenu(false))
   for (const item of menuItems) if (item.dataset.mode) item.onclick = () => setMode(item.dataset.mode)
