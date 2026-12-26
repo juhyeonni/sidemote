@@ -1,0 +1,15 @@
+#!/bin/sh
+# Signing with a fixed certificate keeps the Accessibility permission across rebuilds.
+set -e
+cd "$(dirname "$0")"
+name="${SIGN_IDENTITY:-Phone Trackpad Signing}"
+identity=$(security find-identity -p codesigning | awk -v name="\"$name\"" 'index($0, name) { print $2; exit }')
+[ -n "$identity" ] || echo "Certificate '$name' not found, signing ad hoc" >&2
+cargo build --release
+app="dist/Phone Trackpad.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS"
+cp macos/Info.plist "$app/Contents/"
+cp target/release/phone-trackpad "$app/Contents/MacOS/"
+codesign --force --sign "${identity:--}" "$app"
+echo "$app"

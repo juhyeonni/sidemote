@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Phone Trackpad</title>
+<!-- Icons: Lucide, ISC license -->
+<style>
+/* tokens */
+</style>
+<style>
+  :root { --color-qr-paper: #ffffff; --color-qr-ink: #000000; }
+  @media (prefers-color-scheme: dark) { :root { --color-qr-paper: #e5e5ea; } }
+  body {
+    margin: 0; min-height: 100vh; box-sizing: border-box; padding: var(--space-xl);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xl);
+    font-family: var(--font-sans); text-align: center;
+    background: var(--color-surface); color: var(--color-label); word-break: keep-all;
+    -webkit-user-select: none; user-select: none; cursor: default;
+  }
+  #qr { width: 15rem; height: 15rem; border-radius: var(--radius-md); overflow: hidden; background: var(--color-qr-paper); color: var(--color-qr-ink); }
+  #qr svg { width: 100%; height: 100%; display: block; }
+  #message { display: grid; gap: var(--space-xs); }
+  h1 {
+    margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
+    font-size: var(--text-subhead-size); line-height: var(--text-subhead-line); font-weight: 600;
+  }
+  #icon { display: contents; color: var(--color-success); }
+  #icon svg {
+    flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+  #hint { margin: 0; color: var(--color-label-secondary); font-size: var(--text-footnote-size); line-height: var(--text-footnote-line); }
+  #allow {
+    min-height: var(--control-min); padding: var(--space-xs) var(--space-lg); border: 0; border-radius: var(--radius-sm);
+    background: var(--color-accent-fill); color: var(--color-on-accent-fill);
+    font-family: inherit; font-size: var(--text-footnote-size); line-height: var(--text-footnote-line);
+  }
+  #allow:active { opacity: .7; }
+  #allow:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+  <div id="qr" role="img" aria-label="폰 접속용 QR 코드" hidden></div>
+  <div id="message" role="status">
+    <h1><span id="icon"></span><span id="status"></span></h1>
+    <p id="hint"></p>
+  </div>
+  <button id="allow" hidden>손쉬운 사용 설정 열기</button>
+<script>
+const $ = id => document.getElementById(id)
+let shown = ''
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'
+$('allow').onclick = () => window.ipc.postMessage('permission')
+
+function describe({ error, qr, trusted, clients }) {
+  if (error) return ['시작하지 못했습니다', `다른 Phone Trackpad가 켜져 있으면 종료하고 다시 여세요. (${error})`]
+  if (!trusted) return ['손쉬운 사용 권한이 필요합니다', '폰의 움직임과 클릭을 Mac에 전달하는 데 씁니다. 목록에서 Phone Trackpad를 켜세요.']
+  if (clients) return ['폰 연결됨', '창을 최소화해도 계속 작동합니다. 닫으면 종료됩니다.']
+  if (!qr) return ['네트워크에 연결되어 있지 않습니다', 'Mac을 폰과 같은 Wi-Fi에 연결하세요.']
+  return ['폰 카메라로 QR을 찍으세요', '폰과 Mac이 같은 Wi-Fi에 있어야 합니다.']
+}
+
+window.render = state => {
+  const key = JSON.stringify(state)
+  if (key === shown) return
+  shown = key
+  const [status, hint] = describe(state)
+  $('status').textContent = status
+  $('hint').textContent = hint
+  const usable = state.trusted && !state.error
+  $('icon').innerHTML = usable && state.clients ? CHECK : ''
+  $('qr').hidden = !usable || !state.qr
+  $('qr').innerHTML = state.qr ?? ''
+  $('allow').hidden = Boolean(state.error) || state.trusted
+}
+window.ipc.postMessage('ready')
+</script>
+</body>
+</html>

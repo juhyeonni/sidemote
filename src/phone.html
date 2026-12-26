@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Trackpad</title>
+<!-- Icons: Lucide, ISC license -->
+<style>
+/* tokens */
+</style>
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+    background: var(--color-background); color: var(--color-label); font-family: var(--font-sans);
+    word-break: keep-all;
+  }
+  button {
+    border: 0; font-family: inherit; touch-action: manipulation;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    transition: opacity var(--motion-fast) var(--motion-ease);
+  }
+  button:active { opacity: .5; }
+  button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  svg {
+    width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+  #pad {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-2xl);
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  #pad.holding { background: var(--color-fill); }
+  #message {
+    max-width: 20rem; text-align: center; color: var(--color-label-secondary);
+    font-size: var(--text-subhead-size); line-height: var(--text-subhead-line);
+    transition: opacity var(--motion-normal) var(--motion-ease);
+  }
+  #message p { margin: 0; }
+  #status { color: var(--color-label); font-weight: 600; }
+  .on #status { display: none; }
+  .quiet #message, .on #pad.active #message { opacity: 0; }
+  #field {
+    position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0;
+    opacity: 0; font-size: 1rem; pointer-events: none;
+  }
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-sm);
+    pointer-events: none;
+    padding: 0 calc(env(safe-area-inset-right) + var(--space-sm))
+      calc(env(safe-area-inset-bottom) + var(--space-sm)) calc(env(safe-area-inset-left) + var(--space-sm));
+  }
+  .typing #bar { bottom: var(--keyboard, 0px); padding-bottom: var(--space-sm); }
+  #keys {
+    display: flex; flex-wrap: wrap; justify-content: center; pointer-events: auto;
+    background: var(--color-fill); border-radius: calc(var(--control-default) / 2);
+  }
+  body:not([data-mode=keyboard]) #keys { display: none; }
+  #keys button {
+    display: grid; place-items: center; min-width: 2.75rem; min-height: var(--control-default); padding: 0 var(--space-xs);
+    background: none; color: var(--color-label); border-radius: var(--radius-full);
+    font-size: var(--text-subhead-size); line-height: var(--text-subhead-line);
+  }
+  #keyboard[aria-pressed=true] svg { transform: rotate(180deg); }
+  #mode {
+    display: grid; place-items: center; width: 100%; min-height: 4.5rem; pointer-events: auto;
+    background: var(--color-fill); color: var(--color-label); border-radius: var(--radius-lg);
+    touch-action: none; -webkit-touch-callout: none;
+  }
+  .typing #mode { min-height: var(--control-default); }
+  #mode svg:not([data-active]) { display: none; }
+  #edge {
+    position: absolute; top: 50%; right: var(--space-xs); width: .25rem; height: 6rem; transform: translateY(-50%);
+    border-radius: var(--radius-full); background: var(--color-fill); pointer-events: none;
+  }
+  #guide {
+    position: fixed; inset: 0; display: grid; place-content: center; gap: var(--space-sm);
+    grid-template: repeat(3, 5.5rem) / repeat(3, 5.5rem); background: var(--color-background);
+  }
+  #guide[hidden] { display: none; }
+  #guide div {
+    display: grid; place-content: center; justify-items: center; gap: var(--space-xs); text-align: center;
+    border-radius: var(--radius-lg); font-size: var(--text-caption1-size); line-height: var(--text-caption1-line);
+  }
+  #guide .aimed { background: var(--color-accent-fill); color: var(--color-on-accent-fill); }
+  #guide [data-to=present] { grid-area: 1 / 2; }
+  #guide [data-to=keyboard] { grid-area: 2 / 1; }
+  #guide [data-to=media] { grid-area: 2 / 3; }
+  #guide [data-to=cursor] { grid-area: 3 / 2; }
+  #menu {
+    box-sizing: border-box; min-width: min(15rem, 100%); max-width: 100%; padding: var(--space-sm); pointer-events: auto;
+    background: var(--color-fill); border-radius: var(--radius-lg);
+    max-height: calc(100vh - 7rem); max-height: calc(100dvh - 7rem); overflow-y: auto;
+  }
+  #menu[hidden], #dismiss[hidden] { display: none; }
+  #menu button {
+    display: flex; align-items: center; gap: var(--space-md); box-sizing: border-box; width: 100%;
+    min-height: var(--control-default); padding: var(--space-xs) var(--space-md); text-align: start;
+    background: none; color: var(--color-label); border-radius: var(--radius-md);
+    font-size: var(--text-body-size); line-height: var(--text-body-line);
+  }
+  #menu button[aria-checked=true] { font-weight: 600; }
+  #menu button[aria-checked=true]::after { content: "✓"; margin-inline-start: auto; }
+  #dismiss { position: fixed; inset: 0; touch-action: none; }
+  #media {
+    position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; gap: var(--space-3xl);
+    padding: var(--space-lg) var(--space-lg) 6rem; touch-action: none; -webkit-user-select: none; user-select: none;
+  }
+  body:not([data-mode=media]) #media, body[data-mode=media] #pad { display: none; }
+  #media div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-xl); }
+  #media button {
+    display: grid; place-items: center; width: 4rem; height: 4rem; padding: 0;
+    background: none; color: var(--color-label); border-radius: var(--radius-full);
+  }
+  #media svg { width: 2rem; height: 2rem; }
+  #media .main { width: 6.5rem; height: 6.5rem; background: var(--color-accent-fill); color: var(--color-on-accent-fill); }
+  #media .main svg { width: 2.75rem; height: 2.75rem; }
+  #deck {
+    position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm);
+    padding: calc(env(safe-area-inset-top) + var(--space-sm)) calc(env(safe-area-inset-right) + var(--space-lg))
+      calc(env(safe-area-inset-bottom) + 5.5rem) calc(env(safe-area-inset-left) + var(--space-lg));
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  body:not([data-mode=present]) #deck, body[data-mode=present] #pad { display: none; }
+  #deck div { display: flex; gap: var(--space-sm); min-width: 0; }
+  #deck button {
+    display: grid; place-items: center; min-width: var(--control-default); min-height: var(--control-default); padding: 0;
+    background: none; color: var(--color-label); border-radius: var(--radius-lg); touch-action: none;
+  }
+  #deck #timer {
+    margin-inline-end: auto; font-size: var(--text-title2-size); line-height: var(--text-title2-line);
+    font-variant-numeric: tabular-nums; color: var(--color-label-secondary);
+  }
+  #deck #timer[aria-pressed=true] { color: var(--color-label); }
+  #deck [data-slide] { flex: 1; background: var(--color-fill); }
+  #deck [data-slide=right] { flex: 2; }
+  #deck [data-slide] svg { width: 2.75rem; height: 2.75rem; }
+  #deck.pointing button { opacity: .3; }
+  #awake { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #media p { margin: 0; color: var(--color-label-secondary); font-size: var(--text-footnote-size); line-height: var(--text-footnote-line); }
+  @media (max-height: 30rem) {
+    #media { grid-auto-flow: column; justify-content: center; }
+    #media p { display: none; }
+  }
+  #gestures {
+    box-sizing: border-box; width: 100%; max-width: 30rem; max-height: 85%; margin: auto auto 0; padding: 0;
+    border: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; overflow-y: auto;
+    background: var(--color-surface); color: var(--color-label);
+  }
+  #gestures::backdrop { background: var(--color-scrim); }
+  #gestures header {
+    position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between;
+    padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg); background: var(--color-surface);
+  }
+  #gestures h1 {
+    margin: 0; font-size: var(--text-headline-size); line-height: var(--text-headline-line);
+    font-weight: var(--text-headline-weight); outline: none;
+  }
+  #close {
+    min-height: var(--control-default); padding: 0 var(--space-md); background: none; color: var(--color-accent);
+    font-size: var(--text-body-size); line-height: var(--text-body-line);
+  }
+  dl { margin: 0; padding: 0 var(--space-lg) var(--space-lg); }
+  dl:last-child { padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-lg)); }
+  dl div {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-lg);
+    padding: var(--space-sm) 0;
+    font-size: var(--text-body-size); line-height: var(--text-body-line);
+  }
+  dt { display: flex; align-items: center; gap: var(--space-md); }
+  dd { margin: 0; color: var(--color-label-secondary); }
+</style>
+</head>
+<body>
+<main id="pad"><div id="message" role="status"><p id="status">연결 중…</p><p id="hint"></p></div><div id="edge"></div></main>
+<input id="field" type="text" aria-label="Mac에 입력" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+<section id="media" aria-label="미디어 리모컨">
+  <div>
+    <button data-media="previous" aria-label="이전 곡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20 9 12l10-8zM5 19V5"/></svg></button>
+    <button data-media="play" class="main" aria-label="재생 또는 일시정지"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 9 7-9 7zM17 5v14M21 5v14"/></svg></button>
+    <button data-media="next" aria-label="다음 곡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8zM19 5v14"/></svg></button>
+  </div>
+  <div>
+    <button data-media="volume-down" aria-label="볼륨 낮추기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5"/></svg></button>
+    <button data-media="mute" aria-label="음소거"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg></button>
+    <button data-media="volume-up" aria-label="볼륨 높이기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
+  </div>
+  <p>위아래로 밀면 볼륨이 바뀝니다.</p>
+</section>
+<section id="deck" aria-label="프레젠테이션 리모컨">
+  <div>
+    <button id="timer" aria-label="발표 시간" aria-pressed="false">0:00</button>
+    <button id="reset" aria-label="시간 초기화"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"/></svg></button>
+    <button data-press="period" aria-label="화면 검게"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 1.2-1.8M22 15V5a2 2 0 0 0-2-2H9M8 21h8M12 17v4M2 2l20 20"/></svg></button>
+    <button data-press="esc" aria-label="발표 끝내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div>
+    <button data-slide="left" aria-label="이전 슬라이드"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button data-slide="right" aria-label="다음 슬라이드"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+  </div>
+</section>
+<div id="dismiss" hidden></div>
+<div id="guide" aria-hidden="true" hidden>
+  <div data-to="present"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg>발표</div>
+  <div data-to="keyboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg>키보드</div>
+  <div data-to="media"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>미디어</div>
+  <div data-to="cursor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>커서</div>
+</div>
+<div id="bar">
+  <div id="keys">
+    <button data-key="esc">esc</button>
+    <button data-key="tab">tab</button>
+    <button data-key="left" aria-label="왼쪽">←</button>
+    <button data-key="up" aria-label="위">↑</button>
+    <button data-key="down" aria-label="아래">↓</button>
+    <button data-key="right" aria-label="오른쪽">→</button>
+    <button id="keyboard" aria-label="폰 키보드" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+  </div>
+  <div id="menu" role="menu" aria-label="모드" hidden>
+    <button role="menuitemradio" data-mode="cursor" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>커서</button>
+    <button role="menuitemradio" data-mode="keyboard" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg>키보드</button>
+    <button role="menuitemradio" data-mode="present" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg>프레젠테이션</button>
+    <button role="menuitemradio" data-mode="media" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>미디어</button>
+    <button role="menuitemcheckbox" id="separate" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.2 9 17l2-5.5 5.5-2zM18 14v7M14.5 17.5h7"/></svg>별도 커서</button>
+    <button role="menuitemcheckbox" id="scroll" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 18l4 4 4-4M8 6l4-4 4 4"/></svg>스크롤 전용</button>
+    <button role="menuitem" id="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></svg>도움말</button>
+  </div>
+  <button id="mode" aria-label="모드 바꾸기" aria-haspopup="menu" aria-expanded="false"><svg data-for="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg><svg data-for="keyboard" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/></svg><svg data-for="present" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></svg><svg data-for="media" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
+</div>
+<dialog id="gestures" aria-labelledby="gestures-title">
+  <header><h1 id="gestures-title" tabindex="-1" autofocus>도움말</h1><button id="close">닫기</button></header>
+  <dl>
+    <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.2 9 17l2-5.5 5.5-2zM18 14v7M14.5 17.5h7"/></svg>별도 커서</dt><dd>마우스와 따로 움직이는 커서</dd></div>
+    <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 18l4 4 4-4M8 6l4-4 4 4"/></svg>스크롤 전용</dt><dd>한 손가락으로 스크롤</dd></div>
+    <div><dt>발표 화면을 누른 채 움직이기</dt><dd>빨간 포인터</dd></div>
+  </dl>
+  <dl>
+    <div><dt>아래 바 누르기</dt><dd>모드 목록</dd></div>
+    <div><dt>아래 바에서 왼쪽으로 튕기기</dt><dd>키보드</dd></div>
+    <div><dt>위로 튕기기</dt><dd>프레젠테이션</dd></div>
+    <div><dt>오른쪽으로 튕기기</dt><dd>미디어</dd></div>
+    <div><dt>아래로 튕기기</dt><dd>커서</dd></div>
+  </dl>
+  <dl>
+    <div><dt>오른쪽 가장자리를 위아래로</dt><dd>스크롤</dd></div>
+    <div><dt>한 손가락</dt><dd>커서 이동</dd></div>
+    <div><dt>탭</dt><dd>클릭</dd></div>
+    <div><dt>두 손가락 탭</dt><dd>우클릭</dd></div>
+    <div><dt>두 손가락 밀기</dt><dd>스크롤</dd></div>
+    <div><dt>두 손가락으로 옆으로 휙</dt><dd>뒤로 · 앞으로</dd></div>
+    <div><dt>탭하고 다시 대고 잠깐 멈췄다 끌기</dt><dd>드래그</dd></div>
+    <div><dt>세 손가락 좌우</dt><dd>데스크탑 전환</dd></div>
+    <div><dt>세 손가락 위</dt><dd>Mission Control</dd></div>
+    <div><dt>세 손가락 아래</dt><dd>App Exposé</dd></div>
+  </dl>
+</dialog>
+<script>
+const TAP_MS = 250, HOLD_MS = 130, SWIPE_PX = 60, FLICK_MS = 250
+const PAIR_MS = 80, PAIR_MIN_PX = 30, PAIR_MAX_PX = 260
+const EDGE_PX = 32
+const SLOP = { 1: 4, 2: 6, 3: 10 }
+const pad = document.getElementById('pad')
+const hint = document.getElementById('hint')
+const token = location.hash.slice(1)
+const READY_HINT = '화면 전체가 트랙패드입니다.'
+const HINT_MS = 2500
+const WAITING_HINT = 'Mac에서 Phone Trackpad가 켜져 있고 같은 Wi-Fi인지 확인하세요.'
+const NO_TOKEN_HINT = 'Mac의 Phone Trackpad 창에 있는 QR을 카메라로 찍으세요.'
+const gestures = document.getElementById('gestures')
+document.getElementById('help').onclick = () => {
+  openMenu(false)
+  gestures.showModal()
+}
+document.getElementById('close').onclick = () => gestures.close()
+gestures.onclick = e => { if (e.target === gestures) gestures.close() }
+
+const options = { scroll: false, separate: true }
+
+function setupOption(name, label, onChange) {
+  const button = document.getElementById(name)
+  const show = () => button.setAttribute('aria-checked', options[name])
+  const saved = localStorage.getItem(`mode-${name}`)
+  if (saved) options[name] = saved === '1'
+  show()
+  button.onclick = () => {
+    options[name] = !options[name]
+    localStorage.setItem(`mode-${name}`, options[name] ? '1' : '0')
+    show()
+    openMenu(false)
+    if (ready) showHint(`${label} ${options[name] ? '켜짐' : '꺼짐'}`)
+    onChange?.()
+  }
+}
+
+setupOption('scroll', '스크롤 전용')
+setupOption('separate', '별도 커서', () => showSeparate())
+
+const MODES = { cursor: '커서', keyboard: '키보드', present: '프레젠테이션', media: '미디어' }
+const menu = document.getElementById('menu')
+const dismiss = document.getElementById('dismiss')
+const modeButton = document.getElementById('mode')
+const menuItems = [...document.querySelectorAll('#menu button')]
+let mode = localStorage.getItem('mode')
+if (!(mode in MODES)) mode = 'cursor'
+
+function showMode() {
+  document.body.dataset.mode = mode
+  for (const icon of document.querySelectorAll('#mode svg')) icon.toggleAttribute('data-active', icon.dataset.for === mode)
+  for (const item of menuItems) if (item.dataset.mode) item.setAttribute('aria-checked', item.dataset.mode === mode)
+}
+
+function setMode(next) {
+  send('show', { k: next })
+  mode = next
+  showSeparate()
+  localStorage.setItem('mode', mode)
+  showMode()
+  openMenu(false)
+  keepAwake()
+  showTimer()
+  if (mode === 'keyboard') field.focus()
+  else field.blur()
+  if (ready) showHint(MODES[mode])
+}
+
+function openMenu(open) {
+  menu.hidden = dismiss.hidden = !open
+  modeButton.setAttribute('aria-expanded', open)
+}
+
+const FLICK_PX = 40, SWIPE_MS = 400, GUIDE_MS = 250, STILL_PX = 10
+const DIRECTIONS = { left: 'keyboard', up: 'present', right: 'media', down: 'cursor' }
+const guide = document.getElementById('guide')
+
+function modeToward(dx, dy) {
+  if (Math.hypot(dx, dy) < FLICK_PX) return null
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? DIRECTIONS.left : DIRECTIONS.right
+  return dy < 0 ? DIRECTIONS.up : DIRECTIONS.down
+}
+
+function aimAt(target) {
+  for (const item of document.querySelectorAll('#guide div')) item.classList.toggle('aimed', item.dataset.to === target)
+}
+
+// A tap opens the list, a flick picks a mode by direction, and holding still first shows the directions.
+// Moving on for longer than a flick is ordinary cursor movement that happened to start on the bar.
+function setupModeBar() {
+  let touch = null, timer = 0
+  const at = e => ({ x: e.touches[0].clientX, y: e.touches[0].clientY, time: e.timeStamp })
+  const showGuide = () => {
+    if (!touch || Math.hypot(touch.last.x - touch.start.x, touch.last.y - touch.start.y) >= STILL_PX) return
+    touch.state = 'guide'
+    openMenu(false)
+    aimAt(null)
+    guide.hidden = false
+  }
+  // Timed from the first movement, so a slow start does not turn a flick into cursor movement.
+  const giveUpFlick = now => {
+    if (mode !== 'cursor' && mode !== 'keyboard') return
+    if (Math.hypot(now.x - touch.start.x, now.y - touch.start.y) >= STILL_PX) touch.movedAt ||= now.time
+    if (!touch.movedAt || now.time - touch.movedAt < SWIPE_MS) return
+    touch.state = 'move'
+    send('stop')
+    pingEvery(2000)
+  }
+  modeButton.addEventListener('touchstart', e => {
+    e.preventDefault()
+    if (touch) return
+    const now = at(e)
+    touch = { start: now, last: now, state: 'deciding', movedAt: 0 }
+    timer = setTimeout(showGuide, GUIDE_MS)
+  }, { passive: false })
+  modeButton.addEventListener('touchmove', e => {
+    e.preventDefault()
+    if (!touch) return
+    const now = at(e), dx = now.x - touch.last.x, dy = now.y - touch.last.y
+    if (touch.state === 'deciding') giveUpFlick(now)
+    if (touch.state === 'guide') aimAt(modeToward(now.x - touch.start.x, now.y - touch.start.y))
+    if (touch.state === 'move') {
+      const k = gain(Math.hypot(dx, dy) / Math.max(now.time - touch.last.time, 4), 0.8, 4.8)
+      send('move', { x: dx * k, y: dy * k })
+    }
+    touch.last = now
+  }, { passive: false })
+  const finish = e => {
+    e.preventDefault()
+    if (!touch || e.touches.length) return
+    clearTimeout(timer)
+    const { start, last, state } = touch
+    const dx = last.x - start.x, dy = last.y - start.y
+    touch = null
+    guide.hidden = true
+    if (state === 'move') {
+      send('rest')
+      pingEvery(30000)
+    }
+    if (e.type === 'touchcancel' || state === 'move') return
+    const next = modeToward(dx, dy)
+    if (next) setMode(next)
+    else if (state === 'deciding' && Math.hypot(dx, dy) < STILL_PX) openMenu(menu.hidden)
+  }
+  modeButton.addEventListener('touchend', finish, { passive: false })
+  modeButton.addEventListener('touchcancel', finish, { passive: false })
+  // Touches never get here: this is for a mouse, a keyboard or a screen reader.
+  modeButton.onclick = () => openMenu(menu.hidden)
+}
+
+function setupMenu() {
+  setupModeBar()
+  dismiss.addEventListener('pointerdown', () => openMenu(false))
+  for (const item of menuItems) if (item.dataset.mode) item.onclick = () => setMode(item.dataset.mode)
+  showMode()
+}
+
+// The second cursor would sit on the slides, so it stays away while presenting.
+function showSeparate() {
+  send('separate', { on: options.separate && mode !== 'present' })
+}
+
+// The Wake Lock API needs HTTPS. A playing video keeps the phone awake without it, but may only start from a tap.
+let awake = null
+
+function keepAwake() {
+  if (mode !== 'present') return awake?.pause()
+  if (!awake) {
+    awake = document.createElement('video')
+    awake.id = 'awake'
+    awake.loop = true
+    awake.setAttribute('playsinline', '')
+    awake.src = 'data:video/mp4;base64,/* awake */'
+    document.body.append(awake)
+  }
+  if (awake.paused) awake.play().catch(() => {})
+}
+
+let clock = { startedAt: 0, elapsed: 0 }
+let clockTimer = 0
+
+function showTimer() {
+  const running = clock.startedAt > 0
+  const total = Math.floor((clock.elapsed + (running ? Date.now() - clock.startedAt : 0)) / 1000)
+  const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, '0')]
+  const timer = document.getElementById('timer')
+  timer.textContent = h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+  timer.setAttribute('aria-pressed', running)
+  clearInterval(clockTimer)
+  if (running && mode === 'present' && !document.hidden) clockTimer = setInterval(showTimer, 1000)
+}
+
+function setClock(running, elapsed) {
+  clock = { startedAt: running ? Date.now() : 0, elapsed }
+  localStorage.setItem('clock', JSON.stringify(clock))
+  showTimer()
+}
+
+const POINT_SLOP_PX = 12
+
+function setupDeck() {
+  const deck = document.getElementById('deck')
+  const elapsed = () => clock.elapsed + (clock.startedAt ? Date.now() - clock.startedAt : 0)
+  clock = JSON.parse(localStorage.getItem('clock')) ?? clock
+  document.getElementById('timer').onclick = () => setClock(!clock.startedAt, elapsed())
+  document.getElementById('reset').onclick = () => setClock(false, 0)
+  for (const button of document.querySelectorAll('[data-press]')) {
+    button.onclick = () => send('key', { k: button.dataset.press })
+  }
+  for (const button of document.querySelectorAll('[data-slide]')) {
+    button.onclick = () => {
+      send('key', { k: button.dataset.slide })
+      if (!clock.startedAt && !clock.elapsed) setClock(true, 0)
+    }
+  }
+
+  let start = null, last = null, pointing = false
+  const at = e => ({ x: e.touches[0].clientX, y: e.touches[0].clientY, time: e.timeStamp })
+  deck.addEventListener('touchstart', e => {
+    keepAwake()
+    if (e.touches.length === 1) start = last = at(e)
+  }, { passive: true })
+  deck.addEventListener('touchmove', e => {
+    e.preventDefault()
+    const now = at(e)
+    if (!pointing) {
+      if (Math.hypot(now.x - start.x, now.y - start.y) < POINT_SLOP_PX) return
+      pointing = true
+      last = now
+      deck.classList.add('pointing')
+      send('stop')
+      pingEvery(2000)
+      send('pointer', { on: true })
+    }
+    const dx = now.x - last.x, dy = now.y - last.y
+    const k = gain(Math.hypot(dx, dy) / Math.max(now.time - last.time, 4), 1.5, 5)
+    last = now
+    send('move', { x: dx * k, y: dy * k })
+  }, { passive: false })
+  const end = e => {
+    if (!pointing || e.touches.length) return
+    // Keeps the lifted finger from also pressing the button under it.
+    if (e.cancelable) e.preventDefault()
+    pointing = false
+    deck.classList.remove('pointing')
+    send('pointer', { on: false })
+    send('rest')
+    pingEvery(30000)
+  }
+  deck.addEventListener('touchend', end, { passive: false })
+  deck.addEventListener('touchcancel', end, { passive: false })
+  showTimer()
+}
+
+const VOLUME_STEP_PX = 24
+
+function setupMedia() {
+  const media = document.getElementById('media')
+  for (const button of document.querySelectorAll('[data-media]')) {
+    button.onclick = () => send('media', { k: button.dataset.media })
+  }
+  let lastY = 0
+  media.addEventListener('touchstart', e => { lastY = e.touches[0].clientY }, { passive: true })
+  media.addEventListener('touchmove', e => {
+    const steps = Math.trunc((lastY - e.touches[0].clientY) / VOLUME_STEP_PX)
+    lastY -= steps * VOLUME_STEP_PX
+    for (let i = 0; i < Math.abs(steps); i++) send('media', { k: steps > 0 ? 'volume-up' : 'volume-down' })
+  }, { passive: true })
+}
+
+let ws, ready = false, retry = 0, retryMs = 1000
+
+let quietTimer = 0
+
+function showHint(text) {
+  hint.textContent = text
+  clearTimeout(quietTimer)
+  document.body.classList.remove('quiet')
+  if (ready) quietTimer = setTimeout(() => document.body.classList.add('quiet'), HINT_MS)
+}
+
+function setReady(value) {
+  ready = value
+  document.body.classList.toggle('on', value)
+  showHint(value ? READY_HINT : token ? WAITING_HINT : NO_TOKEN_HINT)
+}
+
+function connect() {
+  clearTimeout(retry)
+  const socket = ws = new WebSocket(`ws://${location.host}/ws`)
+  ws.onopen = () => socket.send(JSON.stringify({ t: 'auth', k: token }))
+  ws.onmessage = () => {
+    retryMs = 1000
+    setReady(true)
+    pingEvery(30000)
+    showSeparate()
+  }
+  ws.onclose = () => {
+    if (socket !== ws) return
+    setReady(false)
+    clearInterval(pinger)
+    if (document.hidden) return
+    retry = setTimeout(connect, retryMs)
+    retryMs = Math.min(retryMs * 2, 8000)
+  }
+}
+
+function send(t, data) {
+  if (ready) ws.send(JSON.stringify({ t, ...data }))
+}
+
+// Pings are frequent only while touching: the server then drops a silent phone fast, releasing a held drag.
+let pinger = 0
+
+function pingEvery(ms) {
+  clearInterval(pinger)
+  pinger = setInterval(() => send('ping'), ms)
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) ws.close()
+  else if (ws.readyState > WebSocket.OPEN) connect()
+  showTimer()
+})
+
+let points = new Map()
+let gesture = null
+let coastUntil = 0
+let holdTimer = 0
+let lastTap = { time: 0, count: 0 }
+// Slow movement stays precise and fast movement covers the screen.
+function gain(speed, low, high) {
+  return low + (high - low) * speed / (speed + 1)
+}
+
+function track(touches) {
+  points = new Map([...touches].map(t => [t.identifier, { x: t.clientX, y: t.clientY }]))
+}
+
+// Without the pause, moving on right after a click would drag what was clicked.
+function holdToDrag() {
+  if (!gesture || gesture.moved || gesture.fingers !== 1) return
+  gesture.held = true
+  pad.classList.add('holding')
+}
+
+function onStart(e) {
+  e.preventDefault()
+  const now = performance.now()
+  if (!gesture) {
+    const edge = e.touches[0].clientX > window.innerWidth - EDGE_PX
+    const oneFingerScroll = mode === 'cursor' && options.scroll
+    send('stop')
+    pingEvery(2000)
+    gesture = {
+      start: now, time: e.timeStamp, fingers: 0, dx: 0, dy: 0, speed: 0, vx: 0, vy: 0, scrolledAt: 0,
+      edge, scrollMode: oneFingerScroll, stopsCoast: (edge || oneFingerScroll) && now < coastUntil,
+      moved: false, swiped: false, paired: false, held: false, flick: null, flickX: 0, dragging: false,
+      afterTap: now - lastTap.time < TAP_MS,
+    }
+    pad.classList.add('active')
+    if (gesture.afterTap && !gesture.scrollMode) holdTimer = setTimeout(holdToDrag, HOLD_MS)
+  }
+  if (e.touches.length === 2 && gesture.fingers < 2) {
+    const [a, b] = e.touches
+    const gap = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+    gesture.paired = now - gesture.start < PAIR_MS && gap > PAIR_MIN_PX && gap < PAIR_MAX_PX
+  }
+  gesture.fingers = Math.max(gesture.fingers, e.touches.length)
+  track(e.touches)
+}
+
+function isSideways(g) {
+  return Math.abs(g.dx) > Math.abs(g.dy) * 2
+}
+
+function onMove(e) {
+  e.preventDefault()
+  const g = gesture
+  if (!g) return
+  let dx = 0, dy = 0
+  for (const t of e.touches) {
+    const p = points.get(t.identifier)
+    if (!p) continue
+    dx += (t.clientX - p.x) / e.touches.length
+    dy += (t.clientY - p.y) / e.touches.length
+  }
+  track(e.touches)
+
+  const dt = Math.min(Math.max(e.timeStamp - g.time, 4), 50)
+  g.time = e.timeStamp
+  g.speed += (Math.hypot(dx, dy) / dt - g.speed) * 0.5
+  g.dx += dx
+  g.dy += dy
+  if (!g.moved && Math.hypot(g.dx, g.dy) < (SLOP[g.fingers] ?? 10)) return
+  if (!g.moved && g.edge && !g.held && Math.abs(g.dy) > Math.abs(g.dx)) g.scrollMode = true
+  g.moved = true
+
+  if (g.fingers === 1 && !g.scrollMode) {
+    if (g.held && !g.dragging) {
+      g.dragging = true
+      send('down')
+    }
+    const k = gain(g.speed, 0.8, 4.8)
+    send('move', { x: dx * k, y: dy * k })
+    return
+  }
+  if (g.fingers === e.touches.length && g.fingers <= 2) {
+    const k = gain(g.speed, 1.2, 4)
+    const x = Math.abs(g.dy) > Math.abs(g.dx) * 3 ? 0 : dx * k
+    const y = Math.abs(g.dx) > Math.abs(g.dy) * 3 ? 0 : dy * k
+    g.vx += (x / dt - g.vx) * 0.4
+    g.vy += (y / dt - g.vy) * 0.4
+    const now = performance.now()
+    // A sideways start may be a back/forward flick, so hold the scroll until that is settled.
+    g.flick ??= g.fingers === 2 && isSideways(g)
+    if (g.flick) {
+      g.flickX += x
+      if (now - g.start < FLICK_MS) return
+      g.flick = false
+      g.scrolledAt = now
+      send('scroll', { x: g.flickX, y })
+      return
+    }
+    g.scrolledAt = now
+    send('scroll', { x, y })
+    return
+  }
+  if (g.fingers === 3 && !g.swiped && Math.hypot(g.dx, g.dy) > SWIPE_PX) {
+    g.swiped = true
+    const horizontal = Math.abs(g.dx) > Math.abs(g.dy)
+    send('space', { k: horizontal ? (g.dx < 0 ? 'right' : 'left') : (g.dy < 0 ? 'up' : 'down') })
+  }
+}
+
+function onEnd(e) {
+  e.preventDefault()
+  track(e.touches)
+  if (e.touches.length || !gesture) return
+  const g = gesture
+  const now = performance.now()
+  gesture = null
+  clearTimeout(holdTimer)
+  pad.classList.remove('active', 'holding')
+  finish(e, g, now)
+  send('rest')
+  pingEvery(30000)
+}
+
+function finish(e, g, now) {
+
+  if (g.dragging) return send('up')
+  if (g.flick && g.fingers === 2 && isSideways(g) && Math.abs(g.dx) > SWIPE_PX) {
+    return send('navigate', { k: g.dx > 0 ? 'back' : 'forward' })
+  }
+  if (g.scrolledAt) {
+    const coasting = g.fingers <= 2 && now - g.scrolledAt < 80
+    const speed = coasting ? Math.hypot(g.vx, g.vy) : 0
+    // Mirrors the decay on the Mac: a tap while it still coasts should only stop it.
+    coastUntil = speed > 0.15 ? now + 325 * Math.log(speed / 0.04) : 0
+    send('fling', coasting ? { x: g.vx, y: g.vy } : { x: 0, y: 0 })
+  }
+  if (g.moved) return
+  if (g.stopsCoast) {
+    coastUntil = 0
+    return
+  }
+  if (e.type === 'touchcancel' || now - g.start > TAP_MS) return
+  if (g.paired && g.fingers === 2) return send('right')
+  if (g.fingers > 2) return
+  lastTap = { time: now, count: g.afterTap ? lastTap.count % 3 + 1 : 1 }
+  send('click', { n: lastTap.count })
+}
+
+pad.addEventListener('touchstart', onStart, { passive: false })
+pad.addEventListener('touchmove', onMove, { passive: false })
+pad.addEventListener('touchend', onEnd, { passive: false })
+pad.addEventListener('touchcancel', onEnd, { passive: false })
+
+const field = document.getElementById('field')
+const keyboard = document.getElementById('keyboard')
+const segmenter = new Intl.Segmenter('ko')
+const split = text => Array.from(segmenter.segment(text), s => s.segment)
+// A leading character that is never sent, so backspace still fires when nothing was typed.
+const GUARD = '.'
+let typed = []
+
+function resetField() {
+  field.value = GUARD
+  field.setSelectionRange(GUARD.length, GUARD.length)
+  typed = []
+}
+
+// Hangul and autocorrect rewrite earlier characters, so send only the difference.
+function syncText() {
+  if (!field.value.startsWith(GUARD)) {
+    for (let i = 0; i <= typed.length; i++) send('key', { k: 'backspace' })
+    const rest = field.value
+    resetField()
+    if (rest) for (const k of split(rest)) send('text', { k })
+    return
+  }
+  const next = split(field.value.slice(GUARD.length))
+  let same = 0
+  while (same < typed.length && typed[same] === next[same]) same++
+  for (let i = same; i < typed.length; i++) send('key', { k: 'backspace' })
+  for (const k of next.slice(same)) send('text', { k })
+  typed = next
+}
+
+function pressKey(k) {
+  send('key', { k })
+  resetField()
+}
+
+field.addEventListener('input', syncText)
+field.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return
+  e.preventDefault()
+  pressKey('enter')
+})
+field.addEventListener('focus', () => {
+  resetField()
+  document.body.classList.add('typing')
+  keyboard.setAttribute('aria-pressed', true)
+})
+field.addEventListener('blur', () => {
+  document.body.classList.remove('typing')
+  keyboard.setAttribute('aria-pressed', false)
+})
+
+let wasTyping = false
+keyboard.addEventListener('touchstart', () => { wasTyping = document.activeElement === field }, { passive: true })
+keyboard.onclick = () => {
+  if (wasTyping) field.blur()
+  else field.focus()
+}
+
+for (const button of document.querySelectorAll('[data-key]')) {
+  // Cancelling the touch keeps the phone keyboard open.
+  button.addEventListener('touchstart', e => {
+    e.preventDefault()
+    pressKey(button.dataset.key)
+  }, { passive: false })
+}
+
+function followKeyboard() {
+  const view = window.visualViewport
+  const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop)
+  document.body.style.setProperty('--keyboard', `${covered}px`)
+}
+window.visualViewport?.addEventListener('resize', followKeyboard)
+window.visualViewport?.addEventListener('scroll', followKeyboard)
+
+setupMenu()
+setupMedia()
+setupDeck()
+setReady(false)
+connect()
+</script>
+</body>
+</html>
