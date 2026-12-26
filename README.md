@@ -58,8 +58,12 @@ the system cursor for a moment.
 
 A connected phone controls the whole Mac, so treat the QR code like a password.
 
-- Traffic is plain HTTP. Someone on the same network can read it, including the code and what you
-  type, so use the app only on networks you trust.
+- Everything the phone sends is encrypted with
+  [Noise](https://noiseprotocol.org) (`NNpsk0`, X25519, ChaCha20-Poly1305). The code is the shared
+  secret and never crosses the network. Each connection has fresh keys.
+- The page itself still comes over plain HTTP, because phones do not trust a certificate made at
+  home. Someone who can change traffic on the network, not just read it, could send your phone a
+  page that gives the code away. Use the app only on networks you trust.
 - Phones can only connect over Wi-Fi or Ethernet networks you allowed in the window. Networks are
   told apart by their router, and VPN addresses are never answered.
 - 새 QR 만들기 in the window cuts off every phone and makes the old code useless.
@@ -67,3 +71,6 @@ A connected phone controls the whole Mac, so treat the QR code like a password.
 
 The app listens on port 8787. The code and the allowed networks are kept in
 `~/Library/Application Support/phone-trackpad`.
+
+`src/noise.min.js` is the phone's side of the encryption, built from `web/noise.js` with
+`cd web && npm ci && npm run build`.

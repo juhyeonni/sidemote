@@ -267,6 +267,9 @@
     <div><dt>세 손가락 아래</dt><dd>App Exposé</dd></div>
   </dl>
 </dialog>
+<script id="noise">
+/* noise */
+</script>
 <script>
 const TAP_MS = 250, HOLD_MS = 130, SWIPE_PX = 60
 // Two fingers pinch when they move apart or together more than they move as one.
@@ -286,6 +289,7 @@ const token = location.hash.slice(1)
 const READY_HINT = '화면 전체가 트랙패드입니다.'
 const HINT_MS = 2500
 const WAITING_HINT = 'Mac에서 Phone Trackpad가 켜져 있고 같은 Wi-Fi인지 확인하세요.'
+const OLD_TOKEN_HINT = 'QR이 바뀐 것 같습니다. Mac의 Phone Trackpad 창에 있는 QR을 다시 찍으세요.'
 const NO_TOKEN_HINT = 'Mac의 Phone Trackpad 창에 있는 QR을 카메라로 찍으세요.'
 const gestures = document.getElementById('gestures')
 document.getElementById('help').onclick = () => {
@@ -582,7 +586,7 @@ function setupMedia() {
   }, { passive: true })
 }
 
-let ws, ready = false, retry = 0, retryMs = 1000
+let ws, session, ready = false, retry = 0, retryMs = 1000
 
 let quietTimer = 0
 
@@ -601,17 +605,28 @@ function setReady(value) {
 
 function connect() {
   clearTimeout(retry)
+  if (token.length !== 32) return
   const socket = ws = new WebSocket(`ws://${location.host}/ws`)
-  ws.onopen = () => socket.send(JSON.stringify({ t: 'auth', k: token }))
-  ws.onmessage = () => {
-    retryMs = 1000
-    setReady(true)
-    pingEvery(30000)
-    showSeparate()
+  const mine = session = new Noise.Session(token)
+  let asked = false
+  socket.binaryType = 'arraybuffer'
+  socket.onopen = () => {
+    asked = true
+    socket.send(mine.hello())
   }
-  ws.onclose = () => {
+  socket.onmessage = e => {
+    try {
+      receive(socket, mine, new Uint8Array(e.data))
+    } catch {
+      socket.close()
+    }
+  }
+
+  socket.onclose = () => {
     if (socket !== ws) return
     setReady(false)
+    // The Mac hangs up right after the greeting when it does not know this code.
+    if (asked && !mine.ready) showHint(OLD_TOKEN_HINT)
     clearInterval(pinger)
     if (document.hidden) return
     retry = setTimeout(connect, retryMs)
@@ -619,8 +634,25 @@ function connect() {
   }
 }
 
+function receive(socket, mine, data) {
+  if (!mine.ready) {
+    mine.finish(data)
+    socket.send(mine.seal('{"t":"hello"}'))
+    return
+  }
+  if (mine.open(data) !== 'ok') return
+  retryMs = 1000
+  setReady(true)
+  pingEvery(30000)
+  showSeparate()
+}
+
+function transmit(text) {
+  ws.send(session.seal(text))
+}
+
 function send(t, data) {
-  if (ready) ws.send(JSON.stringify({ t, ...data }))
+  if (ready) transmit(JSON.stringify({ t, ...data }))
 }
 
 // Pings are frequent only while touching: the server then drops a silent phone fast, releasing a held drag.
@@ -632,8 +664,8 @@ function pingEvery(ms) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) ws.close()
-  else if (ws.readyState > WebSocket.OPEN) connect()
+  if (document.hidden) ws?.close()
+  else if (ws?.readyState > WebSocket.OPEN) connect()
   showTimer()
 })
 

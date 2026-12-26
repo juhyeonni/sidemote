@@ -20,6 +20,7 @@ objc2-quartz-core = "0.3"
 qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+snow = { version = "0.10.3", default-features = false, features = ["default-resolver", "use-curve25519", "use-chacha20poly1305", "use-sha2", "use-getrandom", "std"] }
 system-configuration = "0.8.0"
 tao = "0.38.0"
 tungstenite = "0.30.0"

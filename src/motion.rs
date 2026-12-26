@@ -133,7 +133,7 @@ impl Motion {
             Command::Zoom { z } => return self.zoom.add(z.clamp(-1.0, 1.0) * ZOOM_UNITS, 0.0),
             Command::ZoomEnd => return self.end_zoom(),
             Command::Stop => return self.stop_momentum(),
-            Command::Auth { .. } | Command::Ping | Command::Rest => return,
+            Command::Ping | Command::Rest => return,
             _ => {}
         }
 

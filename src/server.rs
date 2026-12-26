@@ -8,18 +8,21 @@ use std::thread;
 use std::time::Duration;
 
 use serde::Deserialize;
+use tungstenite::accept_hdr_with_config;
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::http::StatusCode;
 use tungstenite::protocol::WebSocketConfig;
-use tungstenite::{Message, WebSocket, accept_hdr_with_config};
 
+use crate::channel::Channel;
 use crate::hud::Label;
 use crate::motion::Motion;
 use crate::mouse::{Mode, Screen};
 use crate::{network, store, with_tokens};
 
 static PAGE: LazyLock<String> = LazyLock::new(|| {
-    with_tokens(include_str!("phone.html")).replace("/* awake */", include_str!("awake.b64"))
+    with_tokens(include_str!("phone.html"))
+        .replace("/* awake */", include_str!("awake.b64"))
+        .replace("/* noise */", include_str!("noise.min.js"))
 });
 const MAX_CONNECTIONS: usize = 24;
 const SIGN_IN_LIMIT: Duration = Duration::from_secs(8);
@@ -29,9 +32,6 @@ const RESTING_LIMIT: Duration = Duration::from_secs(75);
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum Command {
-    Auth {
-        k: String,
-    },
     Move {
         x: f64,
         y: f64,
@@ -185,7 +185,7 @@ impl Server {
 
         let handle = stream.try_clone().ok()?;
         let mut agent = String::new();
-        let mut socket = accept_hdr_with_config(
+        let socket = accept_hdr_with_config(
             stream,
             |request: &Request, response: Response| {
                 let header = |name| request.headers().get(name).and_then(|v| v.to_str().ok());
@@ -208,15 +208,14 @@ impl Server {
         )
         .ok()?;
 
-        let Command::Auth { k } = next_command(&mut socket)? else {
-            return None;
-        };
+        let code = self.token();
+        let mut channel = Channel::open(socket, &code)?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (name, label) = identify(&agent);
         {
             // Held while registering, so that a renewed token cannot miss this phone.
             let token = self.token.lock().unwrap();
-            if k != *token {
+            if code != *token {
                 return None;
             }
             let device = Device {
@@ -226,10 +225,10 @@ impl Server {
             self.devices.lock().unwrap().insert(id, device);
         }
         signed_in.store(true, Ordering::Relaxed);
-        if socket.send(Message::text("ok")).is_ok() {
+        if channel.send("ok").is_some() {
             let _ = self.commands.send(Command::Connected(label));
             (self.on_change)();
-            self.obey(&mut socket);
+            self.obey(&mut channel);
         }
         let last = {
             let mut devices = self.devices.lock().unwrap();
@@ -243,17 +242,20 @@ impl Server {
         Some(())
     }
 
-    fn obey(&self, socket: &mut WebSocket<TcpStream>) {
-        let _ = socket.get_ref().set_read_timeout(Some(RESTING_LIMIT));
+    fn obey(&self, channel: &mut Channel) {
+        let _ = channel.stream().set_read_timeout(Some(RESTING_LIMIT));
         let mut ready = false;
-        while let Some(command) = next_command(socket) {
+        while let Some(message) = channel.read() {
+            let Ok(command) = serde_json::from_slice(&message) else {
+                break;
+            };
             let limit = match command {
                 Command::Stop => Some(TOUCHING_LIMIT),
                 Command::Rest => Some(RESTING_LIMIT),
                 _ => None,
             };
             if limit.is_some() {
-                let _ = socket.get_ref().set_read_timeout(limit);
+                let _ = channel.stream().set_read_timeout(limit);
             }
             match command {
                 Command::Ready { on } => ready = on,
@@ -302,16 +304,6 @@ fn cut_off_unless(signed_in: &Arc<AtomicBool>, stream: TcpStream) {
             let _ = stream.shutdown(Shutdown::Both);
         }
     });
-}
-
-fn next_command(socket: &mut WebSocket<TcpStream>) -> Option<Command> {
-    loop {
-        match socket.read().ok()? {
-            Message::Text(text) => return serde_json::from_str(&text).ok(),
-            Message::Ping(_) | Message::Pong(_) => {}
-            _ => return None,
-        }
-    }
 }
 
 fn serve_page(mut stream: TcpStream, address: SocketAddr) -> Option<()> {

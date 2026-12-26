@@ -1,4 +1,5 @@
 mod awake;
+mod channel;
 mod hud;
 mod media;
 mod motion;
