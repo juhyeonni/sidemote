@@ -2,6 +2,10 @@
 name = "phone-trackpad"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.92"
+description = "Use a phone as a trackpad, keyboard and remote for a Mac"
+license = "MIT"
+publish = false
 
 [profile.release]
 strip = true
