@@ -11,6 +11,7 @@ use core_graphics::geometry::CGPoint;
 
 use serde::Deserialize;
 
+use crate::hud::Label;
 use crate::separate::Target;
 
 const HID: CGEventTapLocation = CGEventTapLocation::HID;
@@ -44,6 +45,8 @@ const ACTIVATION_DELAY: Duration = Duration::from_millis(30);
 // macOS drops made-up codes above 126.
 const TEXT_KEY: u16 = KeyCode::SPACE;
 const OFF_SCREEN: CGPoint = CGPoint { x: -1.0, y: -1.0 };
+const SCROLL_PAUSE: Duration = Duration::from_millis(150);
+const MARK_INTERVAL: Duration = Duration::from_millis(15);
 const SCROLL_PHASE: u32 = 99;
 const MOMENTUM_PHASE: u32 = 123;
 
@@ -62,6 +65,17 @@ pub enum Mode {
     Media,
 }
 
+impl Mode {
+    pub fn label(self) -> Label {
+        match self {
+            Self::Cursor => Label("cursorarrow", "커서"),
+            Self::Keyboard => Label("keyboard", "키보드"),
+            Self::Present => Label("play.rectangle", "프레젠테이션"),
+            Self::Media => Label("music.note", "미디어"),
+        }
+    }
+}
+
 /// What just happened at the cursor.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Effect {
@@ -77,7 +91,9 @@ pub enum Effect {
 /// What the window side draws on top of the screen.
 pub enum Drawing {
     Cursor(Option<(Look, f64, f64)>),
-    Mode(Mode, f64, f64),
+    Label(Label, f64, f64),
+    /// Pixels per millisecond to the right and down.
+    Scroll((f64, f64), f64, f64),
     Effect(Effect, f64, f64),
 }
 
@@ -91,6 +107,9 @@ pub struct Mouse {
     activated: Option<Target>,
     screen: Screen,
     scroll_rest: (f64, f64),
+    scroll_speed: (f64, f64),
+    last_scroll: Option<Instant>,
+    last_mark: Option<Instant>,
     last_move: Option<(Instant, CGPoint)>,
     is_down: bool,
 }
@@ -105,6 +124,9 @@ impl Mouse {
             activated: None,
             screen,
             scroll_rest: (0.0, 0.0),
+            scroll_speed: (0.0, 0.0),
+            last_scroll: None,
+            last_mark: None,
             last_move: None,
             is_down: false,
         }
@@ -163,10 +185,10 @@ impl Mouse {
         }
     }
 
-    /// Names the new mode beside the cursor, where the eyes already are.
-    pub fn show_mode(&self, mode: Mode) {
+    /// Says something beside the cursor, where the eyes already are.
+    pub fn show_label(&self, label: Label) {
         if let Some(at) = self.position() {
-            (self.screen)(Drawing::Mode(mode, at.x, at.y));
+            (self.screen)(Drawing::Label(label, at.x, at.y));
         }
     }
 
@@ -263,6 +285,7 @@ impl Mouse {
             self.scroll_rest = (0.0, 0.0);
             self.aim();
         }
+        self.show_scroll(dx, dy);
         // Scroll events carry whole pixels, so carry the fraction over to the next one.
         let (x, y) = (self.scroll_rest.0 + dx, self.scroll_rest.1 + dy);
         self.scroll_rest = (x.fract(), y.fract());
@@ -293,6 +316,12 @@ impl Mouse {
             "down" => KeyCode::DOWN_ARROW,
             _ => return,
         };
+        // Mission Control and App Exposé announce themselves.
+        match direction {
+            "left" => self.show_label(Label("arrow.left", "왼쪽 데스크탑")),
+            "right" => self.show_label(Label("arrow.right", "오른쪽 데스크탑")),
+            _ => {}
+        }
         let control = CGEventFlags::CGEventFlagControl;
         let arrow = control | CGEventFlags::CGEventFlagSecondaryFn;
         // Control needs its own release, or macOS keeps it held and turns clicks into right clicks.
@@ -302,13 +331,39 @@ impl Mouse {
         press_key(KeyCode::CONTROL, false, CGEventFlags::empty());
     }
 
+    fn show_scroll(&mut self, dx: f64, dy: f64) {
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        let now = Instant::now();
+        let gap = self.last_scroll.replace(now).map(|at| now - at);
+        let Some(gap) = gap.filter(|gap| *gap < SCROLL_PAUSE) else {
+            self.scroll_speed = (0.0, 0.0);
+            return;
+        };
+        let ms = (gap.as_secs_f64() * 1000.0).max(4.0);
+        self.scroll_speed.0 += (dx / ms - self.scroll_speed.0) * 0.3;
+        self.scroll_speed.1 += (dy / ms - self.scroll_speed.1) * 0.3;
+        if self.last_mark.is_some_and(|at| now - at < MARK_INTERVAL) {
+            return;
+        }
+        self.last_mark = Some(now);
+        if let Some(at) = self.position() {
+            (self.screen)(Drawing::Scroll(self.scroll_speed, at.x, at.y));
+        }
+    }
+
     /// Command-[ and Command-], which browsers and Finder use for back and forward.
     pub fn navigate(&mut self, direction: &str) {
-        let code = match direction {
-            "back" => KeyCode::ANSI_LEFT_BRACKET,
-            "forward" => KeyCode::ANSI_RIGHT_BRACKET,
+        let (code, label) = match direction {
+            "back" => (KeyCode::ANSI_LEFT_BRACKET, Label("chevron.left", "뒤로")),
+            "forward" => (
+                KeyCode::ANSI_RIGHT_BRACKET,
+                Label("chevron.right", "앞으로"),
+            ),
             _ => return,
         };
+        self.show_label(label);
         self.aim();
         self.activate();
         let command = CGEventFlags::CGEventFlagCommand;

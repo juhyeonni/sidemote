@@ -2,10 +2,11 @@ use core_graphics::display::CGDisplay;
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSImage, NSImageView, NSScreenSaverWindowLevel, NSWindow,
+    NSBackingStoreType, NSColor, NSImage, NSImageView, NSScreenSaverWindowLevel, NSView, NSWindow,
     NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_foundation::{NSData, NSPoint, NSRect, NSSize};
+use objc2_quartz_core::{CALayer, CAShapeLayer};
 
 use crate::mouse::Look;
 
@@ -109,4 +110,46 @@ pub fn floating_window(main: MainThreadMarker, frame: NSRect) -> Retained<NSWind
             | NSWindowCollectionBehavior::FullScreenAuxiliary,
     );
     window
+}
+
+/// Two strokes for one path, dark below white, so that it shows on any background.
+pub fn outline(window: &NSWindow, parent: &CALayer) -> [Retained<CAShapeLayer>; 2] {
+    [
+        (NSColor::colorWithWhite_alpha(0.0, 0.55), 7.0),
+        (NSColor::whiteColor(), 3.5),
+    ]
+    .map(|(color, width)| {
+        let stroke = CAShapeLayer::new();
+        stroke.setFrame(parent.bounds());
+        stroke.setContentsScale(window.backingScaleFactor());
+        stroke.setFillColor(None);
+        stroke.setStrokeColor(Some(&color.CGColor()));
+        stroke.setLineWidth(width);
+        parent.addSublayer(&stroke);
+        stroke
+    })
+}
+
+/// A square floating window with one layer to draw in.
+pub fn layer_window(main: MainThreadMarker, size: f64) -> (Retained<NSWindow>, Retained<CALayer>) {
+    let frame = NSRect::new(NSPoint::ZERO, NSSize::new(size, size));
+    let window = floating_window(main, frame);
+    let layer = CALayer::new();
+    layer.setFrame(frame);
+    let root = CALayer::new();
+    root.addSublayer(&layer);
+    let view = NSView::new(main);
+    view.setLayer(Some(&root));
+    view.setWantsLayer(true);
+    window.setContentView(Some(&view));
+    (window, layer)
+}
+
+/// Centres a square window on a point given in screen coordinates from the top left.
+pub fn centre_on(window: &NSWindow, size: f64, x: f64, y: f64) {
+    let height = CGDisplay::main().bounds().size.height;
+    window.setFrameOrigin(NSPoint::new(x - size / 2.0, height - y - size / 2.0));
+    if !window.isVisible() {
+        window.orderFrontRegardless();
+    }
 }

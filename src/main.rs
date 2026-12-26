@@ -6,6 +6,7 @@ mod mouse;
 mod overlay;
 mod permission;
 mod ring;
+mod scroll_mark;
 mod separate;
 mod server;
 
@@ -29,12 +30,14 @@ use hud::Hud;
 use mouse::Drawing;
 use overlay::Overlay;
 use ring::Ring;
+use scroll_mark::ScrollMark;
 use server::Server;
 
 const PORT: u16 = 8787;
 const SETUP_CHECK: Duration = Duration::from_secs(1);
 /// Counted down in the window after a phone connects.
 const CLOSE_SECONDS: u64 = 5;
+const SCROLL_LINGER: Duration = Duration::from_millis(160);
 const HUD_TIME: Duration = Duration::from_millis(1100);
 const IDLE_CHECK: Duration = Duration::from_secs(15);
 
@@ -163,6 +166,8 @@ fn main() {
     let mut hide_hud_at: Option<Instant> = None;
     let mut ring: Option<Ring> = None;
     let mut hide_ring_at: Option<Instant> = None;
+    let mut scroll_mark: Option<ScrollMark> = None;
+    let mut hide_scroll_at: Option<Instant> = None;
     let mut close_at: Option<Instant> = None;
     let mut shown: Option<State> = None;
     let mut page_ready = false;
@@ -206,13 +211,19 @@ fn main() {
             Event::UserEvent(Wake::Draw(Drawing::Cursor(Some((look, x, y))))) => {
                 overlay.get_or_insert_with(Overlay::new).show(look, x, y);
             }
+            Event::UserEvent(Wake::Draw(Drawing::Scroll(speed, x, y))) => {
+                scroll_mark
+                    .get_or_insert_with(ScrollMark::new)
+                    .show(speed, x, y);
+                hide_scroll_at = Some(Instant::now() + SCROLL_LINGER);
+            }
             Event::UserEvent(Wake::Draw(Drawing::Effect(effect, x, y))) => {
                 let fades = ring.get_or_insert_with(Ring::new).show(effect, x, y);
                 hide_ring_at =
                     fades.then(|| Instant::now() + Duration::from_secs_f64(ring::SECONDS));
             }
-            Event::UserEvent(Wake::Draw(Drawing::Mode(mode, x, y))) => {
-                hud.get_or_insert_with(Hud::new).show(mode, x, y);
+            Event::UserEvent(Wake::Draw(Drawing::Label(label, x, y))) => {
+                hud.get_or_insert_with(Hud::new).show(label, x, y);
                 hide_hud_at = Some(Instant::now() + HUD_TIME);
             }
             Event::UserEvent(Wake::Draw(Drawing::Cursor(None))) => {
@@ -236,13 +247,21 @@ fn main() {
                 ring.hide();
             }
         }
+        if hide_scroll_at.is_some_and(|at| Instant::now() >= at) {
+            hide_scroll_at = None;
+            if let Some(mark) = &scroll_mark {
+                mark.hide();
+            }
+        }
         if close_at.is_some_and(|at| Instant::now() >= at) {
             close_at = None;
             window.set_visible(false);
             target.set_activation_policy_at_runtime(ActivationPolicy::Accessory);
         }
         let wait_until = |check: Instant| {
-            let timers = [hide_hud_at, hide_ring_at, close_at].into_iter().flatten();
+            let timers = [hide_hud_at, hide_ring_at, hide_scroll_at, close_at]
+                .into_iter()
+                .flatten();
             ControlFlow::WaitUntil(timers.fold(check, Instant::min))
         };
 

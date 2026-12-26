@@ -139,10 +139,15 @@ impl Motion {
             Command::Down => self.mouse.press(),
             Command::Up => self.mouse.release(),
             Command::Text { k } => self.mouse.type_text(&k),
-            Command::Media { k } => media::press(&k),
+            Command::Media { k } => {
+                media::press(&k);
+                if let Some(label) = media::label(&k) {
+                    self.mouse.show_label(label);
+                }
+            }
             Command::Navigate { k } => self.mouse.navigate(&k),
             Command::Key { k } => self.mouse.tap_key(&k),
-            Command::Show { k } => self.mouse.show_mode(k),
+            Command::Show { k } => self.mouse.show_label(k.label()),
             Command::Pointer { on } => self.mouse.set_pointer(on),
             Command::Separate { on } => self.mouse.set_separate(on),
             _ => {}

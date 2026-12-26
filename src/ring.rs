@@ -1,15 +1,12 @@
-use core_graphics::display::CGDisplay;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSView, NSWindow, NSWorkspace};
+use objc2_app_kit::{NSWindow, NSWorkspace};
 use objc2_core_graphics::CGPath;
 use objc2_foundation::{NSNumber, NSPoint, NSRect, NSSize, NSString};
-use objc2_quartz_core::{
-    CABasicAnimation, CALayer, CAMediaTiming, CAShapeLayer, CATransaction, CATransform3D,
-};
+use objc2_quartz_core::{CABasicAnimation, CALayer, CAMediaTiming, CATransaction, CATransform3D};
 
 use crate::mouse::Effect;
-use crate::overlay::floating_window;
+use crate::overlay::{centre_on, layer_window, outline};
 
 const SIZE: f64 = 84.0;
 const RADIUS: f64 = 36.0;
@@ -26,38 +23,23 @@ pub struct Ring {
 impl Ring {
     pub fn new() -> Self {
         let main = MainThreadMarker::new().expect("the ring needs the main thread");
-        let frame = NSRect::new(NSPoint::ZERO, NSSize::new(SIZE, SIZE));
-        let window = floating_window(main, frame);
-
-        let layer = CALayer::new();
-        layer.setFrame(frame);
+        let (window, layer) = layer_window(main, SIZE);
         layer.setOpacity(0.0);
-        // Dark below white, so the ring shows on any background.
-        for (color, width) in [
-            (NSColor::colorWithWhite_alpha(0.0, 0.55), 7.0),
-            (NSColor::whiteColor(), 3.5),
-        ] {
-            layer.addSublayer(&circle(frame, &color, width, window.backingScaleFactor()));
+        let inset = SIZE / 2.0 - RADIUS;
+        let bounds = NSRect::new(
+            NSPoint::new(inset, inset),
+            NSSize::new(RADIUS * 2.0, RADIUS * 2.0),
+        );
+        let path = unsafe { CGPath::with_ellipse_in_rect(bounds, std::ptr::null()) };
+        for stroke in outline(&window, &layer) {
+            stroke.setPath(Some(&path));
         }
-
-        let root = CALayer::new();
-        root.addSublayer(&layer);
-        let view = NSView::new(main);
-        view.setLayer(Some(&root));
-        view.setWantsLayer(true);
-        window.setContentView(Some(&view));
         Self { window, layer }
     }
 
     /// True when the ring disappears by itself and the window can be hidden after `SECONDS`.
     pub fn show(&self, effect: Effect, x: f64, y: f64) -> bool {
-        let height = CGDisplay::main().bounds().size.height;
-        let half = SIZE / 2.0;
-        self.window
-            .setFrameOrigin(NSPoint::new(x - half, height - y - half));
-        if !self.window.isVisible() {
-            self.window.orderFrontRegardless();
-        }
+        centre_on(&self.window, SIZE, x, y);
         match effect {
             Effect::Click => self.play(SMALL, 1.0),
             Effect::RightClick => self.play(1.0, SMALL),
@@ -100,21 +82,4 @@ impl Ring {
         animation.setDuration(SECONDS);
         self.layer.addAnimation_forKey(&animation, Some(&key));
     }
-}
-
-fn circle(frame: NSRect, color: &NSColor, width: f64, scale: f64) -> Retained<CAShapeLayer> {
-    let inset = SIZE / 2.0 - RADIUS;
-    let bounds = NSRect::new(
-        NSPoint::new(inset, inset),
-        NSSize::new(RADIUS * 2.0, RADIUS * 2.0),
-    );
-    let circle = CAShapeLayer::new();
-    circle.setFrame(frame);
-    circle.setContentsScale(scale);
-    let path = unsafe { CGPath::with_ellipse_in_rect(bounds, std::ptr::null()) };
-    circle.setPath(Some(&path));
-    circle.setFillColor(None);
-    circle.setStrokeColor(Some(&color.CGColor()));
-    circle.setLineWidth(width);
-    circle
 }

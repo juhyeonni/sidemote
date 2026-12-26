@@ -7,7 +7,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 
-use crate::mouse::{Mode, display_at};
+use crate::mouse::display_at;
 use crate::overlay::floating_window;
 
 const HEIGHT: f64 = 44.0;
@@ -17,20 +17,15 @@ const GAP: f64 = 8.0;
 /// Clear of the second cursor, which is the largest thing at the position.
 const OFFSET: f64 = 44.0;
 
-/// Shows the mode the phone just switched to, so nobody has to look at the phone.
+/// An SF Symbol and a word for something the phone just did.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Label(pub &'static str, pub &'static str);
+
+/// Says what the phone just did, so nobody has to look at the phone.
 pub struct Hud {
     window: Retained<NSWindow>,
     icon: Retained<NSImageView>,
     label: Retained<NSTextField>,
-}
-
-fn describe(mode: Mode) -> (&'static str, &'static str) {
-    match mode {
-        Mode::Cursor => ("cursorarrow", "커서"),
-        Mode::Keyboard => ("keyboard", "키보드"),
-        Mode::Present => ("play.rectangle", "프레젠테이션"),
-        Mode::Media => ("music.note", "미디어"),
-    }
 }
 
 impl Hud {
@@ -69,8 +64,7 @@ impl Hud {
         }
     }
 
-    pub fn show(&self, mode: Mode, x: f64, y: f64) {
-        let (symbol, name) = describe(mode);
+    pub fn show(&self, Label(symbol, name): Label, x: f64, y: f64) {
         let name = NSString::from_str(name);
         let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
             &NSString::from_str(symbol),
