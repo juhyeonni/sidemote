@@ -19,6 +19,7 @@ use qrcode::render::svg;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, EventLoopWindowTargetExtMacOS};
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
@@ -30,6 +31,8 @@ use server::Server;
 
 const PORT: u16 = 8787;
 const SETUP_CHECK: Duration = Duration::from_secs(1);
+/// Counted down in the window after a phone connects.
+const CLOSE_SECONDS: u64 = 5;
 const HUD_TIME: Duration = Duration::from_millis(1100);
 const IDLE_CHECK: Duration = Duration::from_secs(15);
 
@@ -86,6 +89,7 @@ enum Wake {
     Draw(Drawing),
     ClientsChanged,
     PageReady,
+    Quit,
 }
 
 #[derive(PartialEq)]
@@ -115,7 +119,8 @@ impl State {
 }
 
 fn main() {
-    let event_loop = EventLoopBuilder::<Wake>::with_user_event().build();
+    let mut event_loop = EventLoopBuilder::<Wake>::with_user_event().build();
+    event_loop.set_activation_policy(ActivationPolicy::Accessory);
     let proxy = event_loop.create_proxy();
     let cursor_proxy = event_loop.create_proxy();
     let server = load_token().and_then(|token| {
@@ -132,6 +137,7 @@ fn main() {
         .with_title("Phone Trackpad")
         .with_inner_size(LogicalSize::new(340.0, 460.0))
         .with_resizable(false)
+        .with_visible(false)
         .build(&event_loop)
         .expect("create window");
     let proxy = event_loop.create_proxy();
@@ -139,6 +145,9 @@ fn main() {
         .with_html(with_tokens(include_str!("window.html")))
         .with_ipc_handler(move |request| match request.body().as_str() {
             "permission" => permission::request(),
+            "quit" => {
+                let _ = proxy.send_event(Wake::Quit);
+            }
             "ready" => {
                 let _ = proxy.send_event(Wake::PageReady);
             }
@@ -150,18 +159,39 @@ fn main() {
     let mut overlay: Option<Overlay> = None;
     let mut hud: Option<Hud> = None;
     let mut hide_hud_at: Option<Instant> = None;
+    let mut close_at: Option<Instant> = None;
     let mut shown: Option<State> = None;
     let mut page_ready = false;
     let mut awake: Option<KeepAwake> = None;
     let mut next_check = Instant::now();
 
-    event_loop.run(move |event, _, control_flow| {
-        let _ = &window;
+    // Started at login, the window only appears when it has something to ask or report.
+    let background = std::env::args().any(|arg| arg == "--background");
+    let mut open_window = !background || server.is_err() || !permission::granted();
+
+    event_loop.run(move |event, target, control_flow| {
+        if open_window {
+            open_window = false;
+            if close_at.take().is_some() {
+                let _ = webview.evaluate_script("countdown(0)");
+            }
+            target.set_activation_policy_at_runtime(ActivationPolicy::Regular);
+            window.set_visible(true);
+            window.set_focus();
+        }
         match event {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                close_at = Some(Instant::now());
+            }
+            Event::Reopen { .. } => {
+                open_window = true;
+                *control_flow = ControlFlow::Poll;
+                return;
+            }
+            Event::UserEvent(Wake::Quit) => {
                 *control_flow = ControlFlow::Exit;
                 return;
             }
@@ -191,8 +221,15 @@ fn main() {
                 hud.hide();
             }
         }
-        let wait_until =
-            |check: Instant| ControlFlow::WaitUntil(hide_hud_at.map_or(check, |at| at.min(check)));
+        if close_at.is_some_and(|at| Instant::now() >= at) {
+            close_at = None;
+            window.set_visible(false);
+            target.set_activation_policy_at_runtime(ActivationPolicy::Accessory);
+        }
+        let wait_until = |check: Instant| {
+            let timers = [hide_hud_at, close_at].into_iter().flatten();
+            ControlFlow::WaitUntil(timers.fold(check, Instant::min))
+        };
 
         if !page_ready {
             *control_flow = ControlFlow::Wait;
@@ -224,10 +261,16 @@ fn main() {
 
         if (state.clients > 0) != awake.is_some() {
             awake = (state.clients > 0).then(KeepAwake::new);
+            close_at = (state.clients > 0 && state.trusted)
+                .then(|| Instant::now() + Duration::from_secs(CLOSE_SECONDS));
         }
         if shown.as_ref() != Some(&state) {
             let _ = webview.evaluate_script(&state.script());
             shown = Some(state);
+        }
+        if let Some(at) = close_at {
+            let _ = webview.evaluate_script(&format!("countdown({CLOSE_SECONDS})"));
+            *control_flow = ControlFlow::WaitUntil(at);
         }
     });
 }

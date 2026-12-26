@@ -5,6 +5,12 @@ Use a phone as a trackpad for a Mac. The phone only needs a browser.
     ./bundle.sh
     open "dist/Phone Trackpad.app"
 
+The window closes by itself once a phone connects. Closing it keeps the app running; open the app again to get the window back, or press
+종료 to quit.
+
+To install it in /Applications and start it at login, run `./install.sh`. To undo that, run
+`./install.sh --remove`.
+
 Allow Phone Trackpad in System Settings > Privacy & Security > Accessibility, then
 scan the QR code in the window with a phone on the same network.
 
