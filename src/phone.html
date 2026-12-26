@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
-<title>Trackpad</title>
+<title>Sidemote</title>
 <!-- Icons: Lucide, ISC license -->
 <style>
 /* tokens */
@@ -322,9 +322,9 @@ const hint = document.getElementById('hint')
 const token = location.hash.slice(1)
 const READY_HINT = t('The whole screen is a trackpad.')
 const HINT_MS = 2500
-const WAITING_HINT = t('Check that Phone Trackpad is running on the Mac and both are on the same Wi-Fi.')
-const OLD_TOKEN_HINT = t('The code seems to have changed. Scan the one in the Phone Trackpad window on the Mac again.')
-const NO_TOKEN_HINT = t('Scan the code in the Phone Trackpad window on the Mac with the camera.')
+const WAITING_HINT = t('Check that Sidemote is running on the Mac and both are on the same Wi-Fi.')
+const OLD_TOKEN_HINT = t('The code seems to have changed. Scan the one in the Sidemote window on the Mac again.')
+const NO_TOKEN_HINT = t('Scan the code in the Sidemote window on the Mac with the camera.')
 const gestures = document.getElementById('gestures')
 document.getElementById('help').onclick = () => {
   openMenu(false)

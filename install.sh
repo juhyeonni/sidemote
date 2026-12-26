@@ -2,8 +2,8 @@
 # Installs the app in /Applications and starts it at login. --remove undoes both.
 set -e
 cd "$(dirname "$0")"
-id=com.juhyeonni.phone-trackpad
-app="/Applications/Phone Trackpad.app"
+id=com.juhyeonni.sidemote
+app="/Applications/Sidemote.app"
 agent="$HOME/Library/LaunchAgents/$id.plist"
 domain="gui/$(id -u)"
 
@@ -17,9 +17,9 @@ fi
 # Build first, so that a failure leaves the running app alone.
 ./bundle.sh
 launchctl bootout "$domain/$id" 2>/dev/null || true
-pkill -f "Phone Trackpad.app/Contents/MacOS/phone-trackpad" || true
+pkill -f "Sidemote.app/Contents/MacOS/sidemote" || true
 rm -rf "$app"
-cp -R "dist/Phone Trackpad.app" "$app"
+cp -R "dist/Sidemote.app" "$app"
 mkdir -p "$(dirname "$agent")"
 sed "s|@APP@|$app|" macos/agent.plist > "$agent"
 sleep 1

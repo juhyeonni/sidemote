@@ -1874,29 +1874,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "phone-trackpad"
-version = "0.1.0"
-dependencies = [
- "core-foundation",
- "core-graphics",
- "foreign-types",
- "if-addrs",
- "objc2",
- "objc2-app-kit",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-quartz-core",
- "qrcode",
- "serde",
- "serde_json",
- "snow",
- "system-configuration",
- "tao",
- "tungstenite",
- "wry",
-]
-
-[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2242,6 +2219,29 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sidemote"
+version = "0.1.0"
+dependencies = [
+ "core-foundation",
+ "core-graphics",
+ "foreign-types",
+ "if-addrs",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "snow",
+ "system-configuration",
+ "tao",
+ "tungstenite",
+ "wry",
+]
 
 [[package]]
 name = "signature"

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Phone Trackpad</title>
+<title>Sidemote</title>
 <!-- Icons: Lucide, ISC license -->
 <style>
 /* tokens */
@@ -82,8 +82,8 @@ $('renew').onclick = () => {
 }
 
 function describe({ error, online, trusted, allowed, devices }) {
-  if (error) return [t('Could not start'), t('If another Phone Trackpad is running, quit it and open this one again. ({error})', { error })]
-  if (!trusted) return [t('Accessibility permission needed'), t('It passes the phone’s movements and clicks to the Mac. Turn on Phone Trackpad in the list.')]
+  if (error) return [t('Could not start'), t('If another Sidemote is running, quit it and open this one again. ({error})', { error })]
+  if (!trusted) return [t('Accessibility permission needed'), t('It passes the phone’s movements and clicks to the Mac. Turn on Sidemote in the list.')]
   if (!online) return [t('No network'), t('Connect the Mac to the same Wi-Fi as the phone.')]
   if (!allowed) return [t('New network'), t('Allow only networks you trust, like the one at home. Phones cannot connect until you do.')]
   if (devices.length) return [t('Phone connected'), connectedHint]

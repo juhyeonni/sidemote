@@ -123,7 +123,7 @@ fn main() {
     });
 
     let window = WindowBuilder::new()
-        .with_title("Phone Trackpad")
+        .with_title("Sidemote")
         .with_inner_size(LogicalSize::new(340.0, 460.0))
         .with_resizable(false)
         .with_visible(false)

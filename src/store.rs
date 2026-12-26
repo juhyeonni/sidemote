@@ -6,7 +6,7 @@ use std::path::PathBuf;
 fn path(name: &str) -> io::Result<PathBuf> {
     let home = std::env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?;
     Ok(PathBuf::from(home)
-        .join("Library/Application Support/phone-trackpad")
+        .join("Library/Application Support/sidemote")
         .join(name))
 }
 

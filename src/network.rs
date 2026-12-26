@@ -27,7 +27,7 @@ pub fn local_address() -> Option<Ipv4Addr> {
 /// macOS tells networks apart by the address and hardware address of the router. A network with
 /// the same name or address range elsewhere has a different signature.
 pub fn signature(address: Ipv4Addr) -> Option<String> {
-    let store = SCDynamicStoreBuilder::new("phone-trackpad").build()?;
+    let store = SCDynamicStoreBuilder::new("sidemote").build()?;
     let keys = store.get_keys("State:/Network/Service/[^/]+/IPv4")?;
     keys.iter().find_map(|key| {
         let service = store
