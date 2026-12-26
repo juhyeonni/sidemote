@@ -135,6 +135,7 @@ impl Motion {
             Command::Click { n } => self.mouse.click(n.clamp(1, 3)),
             Command::Space { k } => self.mouse.control_arrow(&k),
             Command::Right => self.mouse.right_click(),
+            Command::Ready { on } => self.mouse.set_drag_ready(on),
             Command::Down => self.mouse.press(),
             Command::Up => self.mouse.release(),
             Command::Text { k } => self.mouse.type_text(&k),

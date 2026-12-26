@@ -643,6 +643,7 @@ function track(touches) {
 function holdToDrag() {
   if (!gesture || gesture.moved || gesture.fingers !== 1) return
   gesture.held = true
+  send('ready', { on: true })
   pad.classList.add('holding')
 }
 
@@ -750,6 +751,7 @@ function onEnd(e) {
 }
 
 function finish(e, g, now) {
+  if (g.held && !g.dragging) send('ready', { on: false })
 
   if (g.dragging) return send('up')
   if (g.flick && g.fingers === 2 && isSideways(g) && Math.abs(g.dx) > SWIPE_PX) {

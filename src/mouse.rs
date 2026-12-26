@@ -62,10 +62,23 @@ pub enum Mode {
     Media,
 }
 
+/// What just happened at the cursor.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Effect {
+    Click,
+    RightClick,
+    /// A drag is ready or under way.
+    Hold,
+    Drop,
+    /// A drag was ready but never started.
+    Cancel,
+}
+
 /// What the window side draws on top of the screen.
 pub enum Drawing {
     Cursor(Option<(Look, f64, f64)>),
     Mode(Mode, f64, f64),
+    Effect(Effect, f64, f64),
 }
 
 pub type Screen = Box<dyn Fn(Drawing) + Send>;
@@ -137,6 +150,19 @@ impl Mouse {
         (self.screen)(Drawing::Cursor(laser.or(arrow)));
     }
 
+    /// The phone tells when moving the finger would start a drag.
+    pub fn set_drag_ready(&mut self, on: bool) {
+        if !self.is_down {
+            self.show_effect(if on { Effect::Hold } else { Effect::Cancel });
+        }
+    }
+
+    fn show_effect(&self, effect: Effect) {
+        if let Some(at) = self.position() {
+            (self.screen)(Drawing::Effect(effect, at.x, at.y));
+        }
+    }
+
     /// Names the new mode beside the cursor, where the eyes already are.
     pub fn show_mode(&self, mode: Mode) {
         if let Some(at) = self.position() {
@@ -167,6 +193,9 @@ impl Mouse {
                 return;
             }
         }
+        if self.is_down {
+            (self.screen)(Drawing::Effect(Effect::Hold, to.x, to.y));
+        }
         self.last_move = Some((Instant::now(), to));
         let kind = if self.is_down {
             CGEventType::LeftMouseDragged
@@ -182,6 +211,7 @@ impl Mouse {
     }
 
     pub fn click(&mut self, count: i64) {
+        self.show_effect(Effect::Click);
         self.aim();
         if self.press_dock_item() {
             return;
@@ -196,6 +226,7 @@ impl Mouse {
     }
 
     pub fn right_click(&mut self) {
+        self.show_effect(Effect::RightClick);
         self.aim();
         if self.show_menu() {
             return;
@@ -212,6 +243,7 @@ impl Mouse {
     pub fn press(&mut self) {
         if !self.is_down {
             self.is_down = true;
+            self.show_effect(Effect::Hold);
             self.aim();
             self.activate();
             self.button(CGEventType::LeftMouseDown, CGMouseButton::Left, 1);
@@ -221,6 +253,7 @@ impl Mouse {
     pub fn release(&mut self) {
         if self.is_down {
             self.is_down = false;
+            self.show_effect(Effect::Drop);
             self.button(CGEventType::LeftMouseUp, CGMouseButton::Left, 1);
         }
     }

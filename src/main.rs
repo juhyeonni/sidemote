@@ -5,6 +5,7 @@ mod motion;
 mod mouse;
 mod overlay;
 mod permission;
+mod ring;
 mod separate;
 mod server;
 
@@ -27,6 +28,7 @@ use awake::KeepAwake;
 use hud::Hud;
 use mouse::Drawing;
 use overlay::Overlay;
+use ring::Ring;
 use server::Server;
 
 const PORT: u16 = 8787;
@@ -159,6 +161,8 @@ fn main() {
     let mut overlay: Option<Overlay> = None;
     let mut hud: Option<Hud> = None;
     let mut hide_hud_at: Option<Instant> = None;
+    let mut ring: Option<Ring> = None;
+    let mut hide_ring_at: Option<Instant> = None;
     let mut close_at: Option<Instant> = None;
     let mut shown: Option<State> = None;
     let mut page_ready = false;
@@ -202,6 +206,11 @@ fn main() {
             Event::UserEvent(Wake::Draw(Drawing::Cursor(Some((look, x, y))))) => {
                 overlay.get_or_insert_with(Overlay::new).show(look, x, y);
             }
+            Event::UserEvent(Wake::Draw(Drawing::Effect(effect, x, y))) => {
+                let fades = ring.get_or_insert_with(Ring::new).show(effect, x, y);
+                hide_ring_at =
+                    fades.then(|| Instant::now() + Duration::from_secs_f64(ring::SECONDS));
+            }
             Event::UserEvent(Wake::Draw(Drawing::Mode(mode, x, y))) => {
                 hud.get_or_insert_with(Hud::new).show(mode, x, y);
                 hide_hud_at = Some(Instant::now() + HUD_TIME);
@@ -221,13 +230,19 @@ fn main() {
                 hud.hide();
             }
         }
+        if hide_ring_at.is_some_and(|at| Instant::now() >= at) {
+            hide_ring_at = None;
+            if let Some(ring) = &ring {
+                ring.hide();
+            }
+        }
         if close_at.is_some_and(|at| Instant::now() >= at) {
             close_at = None;
             window.set_visible(false);
             target.set_activation_policy_at_runtime(ActivationPolicy::Accessory);
         }
         let wait_until = |check: Instant| {
-            let timers = [hide_hud_at, close_at].into_iter().flatten();
+            let timers = [hide_hud_at, hide_ring_at, close_at].into_iter().flatten();
             ControlFlow::WaitUntil(timers.fold(check, Instant::min))
         };
 

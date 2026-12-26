@@ -38,6 +38,7 @@ pub enum Command {
     Media { k: String },
     Right,
     Down,
+    Ready { on: bool },
     Up,
     Stop,
     Rest,
@@ -103,6 +104,7 @@ impl Server {
         self.clients.fetch_add(1, Ordering::Relaxed);
         (self.on_change)();
         let _ = socket.get_ref().set_read_timeout(Some(RESTING_LIMIT));
+        let mut ready = false;
         while let Some(command) = next_command(&mut socket) {
             let limit = match command {
                 Command::Stop => Some(TOUCHING_LIMIT),
@@ -112,6 +114,11 @@ impl Server {
             if limit.is_some() {
                 let _ = socket.get_ref().set_read_timeout(limit);
             }
+            match command {
+                Command::Ready { on } => ready = on,
+                Command::Up => ready = false,
+                _ => {}
+            }
             let _ = self.commands.send(command);
         }
         if self.clients.fetch_sub(1, Ordering::Relaxed) == 1 {
@@ -119,6 +126,9 @@ impl Server {
         }
         (self.on_change)();
         let _ = self.commands.send(Command::Up);
+        if ready {
+            let _ = self.commands.send(Command::Ready { on: false });
+        }
         let _ = self.commands.send(Command::Pointer { on: false });
         let _ = self.commands.send(Command::Fling { x: 0.0, y: 0.0 });
         Some(())
