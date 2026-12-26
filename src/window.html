@@ -35,7 +35,10 @@
     background: var(--color-accent-fill); color: var(--color-on-accent-fill);
     font-family: inherit; font-size: var(--text-footnote-size); line-height: var(--text-footnote-line);
   }
-  #quit { position: fixed; right: var(--space-md); bottom: var(--space-md); background: none; color: var(--color-label-secondary); }
+  .quiet { position: fixed; bottom: var(--space-md); background: none; color: var(--color-label-secondary); }
+  #quit { right: var(--space-md); }
+  #renew { left: var(--space-md); }
+  #renew.sure { background: var(--color-accent-fill); color: var(--color-on-accent-fill); }
   button:active { opacity: .7; }
   button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   [hidden] { display: none; }
@@ -48,20 +51,38 @@
     <p id="hint"></p>
   </div>
   <button id="allow" hidden>손쉬운 사용 설정 열기</button>
-  <button id="quit">종료</button>
+  <button id="network" hidden>이 네트워크 허용</button>
+  <button id="renew" class="quiet" hidden>새 QR 만들기</button>
+  <button id="quit" class="quiet">종료</button>
 <script>
 const $ = id => document.getElementById(id)
 let shown = ''
-const CONNECTED_HINT = '창을 닫아도 계속 작동합니다.'
+let connectedHint = ''
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'
 $('quit').onclick = () => window.ipc.postMessage('quit')
 $('allow').onclick = () => window.ipc.postMessage('permission')
+$('network').onclick = () => window.ipc.postMessage('allow-network')
 
-function describe({ error, qr, trusted, clients }) {
+// Cuts off every phone, so it takes a second click.
+let doubt = 0
+function askRenew(sure) {
+  clearTimeout(doubt)
+  $('renew').classList.toggle('sure', sure)
+  $('renew').textContent = sure ? '연결된 폰을 모두 끊고 만들기' : '새 QR 만들기'
+  if (sure) doubt = setTimeout(() => askRenew(false), 4000)
+}
+$('renew').onclick = () => {
+  const sure = $('renew').classList.contains('sure')
+  if (sure) window.ipc.postMessage('renew-token')
+  askRenew(!sure)
+}
+
+function describe({ error, online, trusted, allowed, devices }) {
   if (error) return ['시작하지 못했습니다', `다른 Phone Trackpad가 켜져 있으면 종료하고 다시 여세요. (${error})`]
   if (!trusted) return ['손쉬운 사용 권한이 필요합니다', '폰의 움직임과 클릭을 Mac에 전달하는 데 씁니다. 목록에서 Phone Trackpad를 켜세요.']
-  if (clients) return ['폰 연결됨', CONNECTED_HINT]
-  if (!qr) return ['네트워크에 연결되어 있지 않습니다', 'Mac을 폰과 같은 Wi-Fi에 연결하세요.']
+  if (!online) return ['네트워크에 연결되어 있지 않습니다', 'Mac을 폰과 같은 Wi-Fi에 연결하세요.']
+  if (!allowed) return ['처음 보는 네트워크입니다', '집처럼 믿는 네트워크에서만 허용하세요. 같은 네트워크의 다른 사람이 신호를 엿볼 수 있습니다. 허용하기 전에는 폰이 접속할 수 없습니다.']
+  if (devices.length) return ['폰 연결됨', connectedHint]
   return ['폰 카메라로 QR을 찍으세요', '폰과 Mac이 같은 Wi-Fi에 있어야 합니다.']
 }
 
@@ -70,7 +91,7 @@ let counter = 0
 window.countdown = seconds => {
   clearInterval(counter)
   const tick = () => {
-    $('hint').textContent = seconds > 0 ? `${seconds}초 후 창이 닫힙니다.` : CONNECTED_HINT
+    $('hint').textContent = seconds > 0 ? `${seconds}초 후 창이 닫힙니다.` : connectedHint
     if (seconds-- <= 0) clearInterval(counter)
   }
   counter = setInterval(tick, 1000)
@@ -82,12 +103,14 @@ window.render = state => {
   if (key === shown) return
   shown = key
   clearInterval(counter)
+  connectedHint = (state.devices ?? []).join(', ')
   const [status, hint] = describe(state)
   $('status').textContent = status
   $('hint').textContent = hint
-  const usable = state.trusted && !state.error
-  $('icon').innerHTML = usable && state.clients ? CHECK : ''
-  $('qr').hidden = !usable || !state.qr
+  const usable = Boolean(state.trusted && state.qr)
+  $('icon').innerHTML = usable && state.devices.length ? CHECK : ''
+  $('qr').hidden = $('renew').hidden = !usable
+  $('network').hidden = !(state.trusted && state.online && !state.allowed)
   $('qr').innerHTML = state.qr ?? ''
   $('allow').hidden = Boolean(state.error) || state.trusted
 }

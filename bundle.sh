@@ -13,5 +13,6 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp macos/Info.plist "$app/Contents/"
 cp target/release/phone-trackpad "$app/Contents/MacOS/"
-codesign --force --sign "${identity:--}" "$app"
+# The hardened runtime keeps other programs from loading code into the app and using its permission.
+codesign --force --options runtime --sign "${identity:--}" "$app"
 echo "$app"

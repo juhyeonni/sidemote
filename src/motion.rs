@@ -139,6 +139,7 @@ impl Motion {
             Command::Down => self.mouse.press(),
             Command::Up => self.mouse.release(),
             Command::Text { k } => self.mouse.type_text(&k),
+            Command::Connected(label) => self.mouse.show_label(label),
             Command::Media { k } => {
                 media::press(&k);
                 if let Some(label) = media::label(&k) {

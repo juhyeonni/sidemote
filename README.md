@@ -52,6 +52,16 @@ It relies on undocumented event fields, so a macOS update may break it. Hover ef
 and drags between apps do not work in this mode. Clicks on menus and the desktop borrow
 the system cursor for a moment.
 
-The app listens on port 8787. Traffic is plain HTTP protected by a token in the URL,
-so use it only on a network you trust. To reset the token, delete
-`~/Library/Application Support/phone-trackpad/token` and restart.
+## Security
+
+A connected phone controls the whole Mac, so treat the QR code like a password.
+
+- Traffic is plain HTTP. Someone on the same network can read it, including the code and what you
+  type, so use the app only on networks you trust.
+- Phones can only connect over Wi-Fi or Ethernet networks you allowed in the window. Networks are
+  told apart by their router, and VPN addresses are never answered.
+- 새 QR 만들기 in the window cuts off every phone and makes the old code useless.
+- The Mac shows a label whenever a phone connects, and the window lists the connected ones.
+
+The app listens on port 8787. The code and the allowed networks are kept in
+`~/Library/Application Support/phone-trackpad`.

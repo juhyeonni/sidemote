@@ -3,17 +3,16 @@ mod hud;
 mod media;
 mod motion;
 mod mouse;
+mod network;
 mod overlay;
 mod permission;
 mod ring;
 mod scroll_mark;
 mod separate;
 mod server;
+mod store;
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use qrcode::QrCode;
@@ -45,39 +44,6 @@ fn with_tokens(page: &str) -> String {
     page.replace("/* tokens */", include_str!("tokens.css"))
 }
 
-fn load_token() -> io::Result<String> {
-    let home = std::env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?;
-    let folder = PathBuf::from(home).join("Library/Application Support/phone-trackpad");
-    let path = folder.join("token");
-    if let Ok(token) = fs::read_to_string(&path)
-        && token.len() == 32
-    {
-        return Ok(token);
-    }
-    let mut bytes = [0u8; 16];
-    File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    fs::create_dir_all(folder)?;
-    OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?
-        .write_all(token.as_bytes())?;
-    Ok(token)
-}
-
-fn local_address() -> Option<String> {
-    let mut found: Vec<_> = if_addrs::get_if_addrs()
-        .ok()?
-        .into_iter()
-        .filter(|i| i.name.starts_with("en") && i.ip().is_ipv4() && !i.is_link_local())
-        .collect();
-    found.sort_by(|a, b| a.name.cmp(&b.name));
-    found.first().map(|i| i.ip().to_string())
-}
-
 fn qr_svg(url: &str) -> String {
     QrCode::new(url)
         .map(|code| {
@@ -94,6 +60,8 @@ enum Wake {
     Draw(Drawing),
     ClientsChanged,
     PageReady,
+    AllowNetwork,
+    RenewToken,
     Quit,
 }
 
@@ -101,23 +69,29 @@ enum Wake {
 struct State {
     url: Option<String>,
     trusted: bool,
-    clients: usize,
+    /// Whether phones may connect over the current network.
+    allowed: bool,
+    devices: Vec<String>,
 }
 
 impl State {
-    fn read(server: &Server, token: &str) -> Self {
+    fn read(server: &Server) -> Self {
+        let address = network::local_address();
         Self {
-            url: local_address().map(|ip| format!("http://{ip}:{PORT}/#{token}")),
+            allowed: address.is_some_and(|ip| network::is_allowed(IpAddr::V4(ip))),
+            url: address.map(|ip| format!("http://{ip}:{PORT}/#{}", server.token())),
             trusted: permission::granted(),
-            clients: server.clients(),
+            devices: server.devices(),
         }
     }
 
     fn script(&self) -> String {
         let state = serde_json::json!({
-            "qr": self.url.as_deref().map(qr_svg),
+            "online": self.url.is_some(),
+            "allowed": self.allowed,
+            "qr": self.url.as_deref().filter(|_| self.allowed).map(qr_svg),
             "trusted": self.trusted,
-            "clients": self.clients,
+            "devices": self.devices,
         });
         format!("render({state})")
     }
@@ -128,14 +102,14 @@ fn main() {
     event_loop.set_activation_policy(ActivationPolicy::Accessory);
     let proxy = event_loop.create_proxy();
     let cursor_proxy = event_loop.create_proxy();
-    let server = load_token().and_then(|token| {
+    let server = store::load_token().and_then(|token| {
         let notify = move || {
             let _ = proxy.send_event(Wake::ClientsChanged);
         };
         let screen = Box::new(move |drawing| {
             let _ = cursor_proxy.send_event(Wake::Draw(drawing));
         });
-        Server::start(PORT, token.clone(), notify, screen).map(|server| (server, token))
+        Server::start(PORT, token, notify, screen)
     });
 
     let window = WindowBuilder::new()
@@ -152,6 +126,12 @@ fn main() {
             "permission" => permission::request(),
             "quit" => {
                 let _ = proxy.send_event(Wake::Quit);
+            }
+            "allow-network" => {
+                let _ = proxy.send_event(Wake::AllowNetwork);
+            }
+            "renew-token" => {
+                let _ = proxy.send_event(Wake::RenewToken);
             }
             "ready" => {
                 let _ = proxy.send_event(Wake::PageReady);
@@ -176,7 +156,8 @@ fn main() {
 
     // Started at login, the window only appears when it has something to ask or report.
     let background = std::env::args().any(|arg| arg == "--background");
-    let mut open_window = !background || server.is_err() || !permission::granted();
+    let mut open_window =
+        !background || server.is_err() || !permission::granted() || store::networks().is_empty();
 
     event_loop.run(move |event, target, control_flow| {
         if open_window {
@@ -199,6 +180,18 @@ fn main() {
                 open_window = true;
                 *control_flow = ControlFlow::Poll;
                 return;
+            }
+            Event::UserEvent(Wake::AllowNetwork) => {
+                if let Some(signature) = network::local_address().and_then(network::signature) {
+                    let _ = store::allow_network(&signature);
+                }
+                next_check = Instant::now();
+            }
+            Event::UserEvent(Wake::RenewToken) => {
+                if let Ok(server) = &server {
+                    let _ = server.renew_token();
+                }
+                next_check = Instant::now();
             }
             Event::UserEvent(Wake::Quit) => {
                 *control_flow = ControlFlow::Exit;
@@ -274,7 +267,7 @@ fn main() {
             return;
         }
 
-        let (server, token) = match &server {
+        let server = match &server {
             Ok(running) => running,
             Err(error) => {
                 let state = serde_json::json!({ "error": error.to_string() });
@@ -284,7 +277,7 @@ fn main() {
                 return;
             }
         };
-        let state = State::read(server, token);
+        let state = State::read(server);
         next_check = Instant::now()
             + if state.trusted {
                 IDLE_CHECK
@@ -293,9 +286,9 @@ fn main() {
             };
         *control_flow = wait_until(next_check);
 
-        if (state.clients > 0) != awake.is_some() {
-            awake = (state.clients > 0).then(KeepAwake::new);
-            close_at = (state.clients > 0 && state.trusted)
+        if state.devices.is_empty() == awake.is_some() {
+            awake = (!state.devices.is_empty()).then(KeepAwake::new);
+            close_at = (!state.devices.is_empty() && state.trusted)
                 .then(|| Instant::now() + Duration::from_secs(CLOSE_SECONDS));
         }
         if shown.as_ref() != Some(&state) {
