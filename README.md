@@ -26,6 +26,8 @@ the permission is lost on every rebuild. Set `SIGN_IDENTITY` to use another cert
 | Two fingers | Scroll |
 | One finger inward from the left / right edge | Back / forward |
 | Two-finger quick flick right / left | Back / forward |
+| Two fingers apart / together | Zoom in / out |
+| Two-finger double tap | Zoom to what is under the cursor |
 | Two-finger tap | Right click |
 | Three fingers left / right | Switch desktop |
 | Three fingers up / down | Mission Control / App Exposé |

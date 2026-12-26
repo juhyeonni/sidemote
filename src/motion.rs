@@ -2,12 +2,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use crate::media;
-use crate::mouse::{Mouse, Screen, ScrollStage};
+use crate::mouse::{Mouse, Screen, ScrollStage, ZoomStage};
 use crate::server::Command;
 
 const TICK: Duration = Duration::from_micros(8333);
 const SMOOTHING_MS: f64 = 10.0;
 const MOMENTUM_MS: f64 = 325.0;
+/// Glide finishes off steps below a fraction of a pixel, so zoom is scaled up to that size.
+const ZOOM_UNITS: f64 = 200.0;
 const MIN_FLING: f64 = 0.15;
 const MIN_SPEED: f64 = 0.04;
 
@@ -70,6 +72,8 @@ pub struct Motion {
     cursor: Glide,
     scroll: Glide,
     scrolling: bool,
+    zoom: Glide,
+    zooming: bool,
     momentum: Option<Momentum>,
 }
 
@@ -80,6 +84,8 @@ impl Motion {
             cursor: Glide::default(),
             scroll: Glide::default(),
             scrolling: false,
+            zoom: Glide::default(),
+            zooming: false,
             momentum: None,
         }
     }
@@ -108,7 +114,10 @@ impl Motion {
     }
 
     fn is_idle(&self) -> bool {
-        self.cursor.is_idle() && self.scroll.is_idle() && self.momentum.is_none()
+        self.cursor.is_idle()
+            && self.scroll.is_idle()
+            && self.zoom.is_idle()
+            && self.momentum.is_none()
     }
 
     fn apply(&mut self, command: Command) {
@@ -121,6 +130,8 @@ impl Motion {
             Command::Fling { x, y } => {
                 return self.fling(x.clamp(-20.0, 20.0), y.clamp(-20.0, 20.0));
             }
+            Command::Zoom { z } => return self.zoom.add(z.clamp(-1.0, 1.0) * ZOOM_UNITS, 0.0),
+            Command::ZoomEnd => return self.end_zoom(),
             Command::Stop => return self.stop_momentum(),
             Command::Auth { .. } | Command::Ping | Command::Rest => return,
             _ => {}
@@ -146,6 +157,7 @@ impl Motion {
                     self.mouse.show_label(label);
                 }
             }
+            Command::SmartZoom => self.mouse.smart_zoom(),
             Command::Navigate { k } => self.mouse.navigate(&k),
             Command::Key { k } => self.mouse.tap_key(&k),
             Command::Show { k } => self.mouse.show_label(k.label()),
@@ -164,6 +176,10 @@ impl Motion {
         if !self.scroll.is_idle() {
             let (x, y) = self.scroll.take(ms);
             self.scroll_by(x, y);
+        }
+        if !self.zoom.is_idle() {
+            let (amount, _) = self.zoom.take(ms);
+            self.zoom_by(amount);
         }
         let Some(momentum) = &mut self.momentum else {
             return;
@@ -188,6 +204,27 @@ impl Motion {
         };
         self.scrolling = true;
         self.mouse.scroll(x, y, stage);
+    }
+
+    // The amounts are logarithms, so that spreading them over frames multiplies up to the same size.
+    fn zoom_by(&mut self, amount: f64) {
+        if !self.zooming {
+            self.zooming = true;
+            self.mouse.zoom(0.0, ZoomStage::Began);
+        }
+        let factor = (amount / ZOOM_UNITS).exp();
+        self.mouse.zoom(factor - 1.0, ZoomStage::Changed);
+    }
+
+    fn end_zoom(&mut self) {
+        if !self.zoom.is_idle() {
+            let (rest, _) = self.zoom.drain();
+            self.zoom_by(rest);
+        }
+        if self.zooming {
+            self.zooming = false;
+            self.mouse.zoom(0.0, ZoomStage::Ended);
+        }
     }
 
     fn fling(&mut self, x: f64, y: f64) {

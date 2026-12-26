@@ -255,6 +255,8 @@
     <div><dt>한 손가락</dt><dd>커서 이동</dd></div>
     <div><dt>탭</dt><dd>클릭</dd></div>
     <div><dt>두 손가락 탭</dt><dd>우클릭</dd></div>
+    <div><dt>두 손가락 벌리기 · 오므리기</dt><dd>확대 · 축소</dd></div>
+    <div><dt>두 손가락으로 두 번 탭</dt><dd>그 부분 확대</dd></div>
     <div><dt>두 손가락 밀기</dt><dd>스크롤</dd></div>
     <div><dt>왼쪽 끝에서 안으로 넘기기</dt><dd>뒤로</dd></div>
     <div><dt>오른쪽 끝에서 안으로 넘기기</dt><dd>앞으로</dd></div>
@@ -267,6 +269,10 @@
 </dialog>
 <script>
 const TAP_MS = 250, HOLD_MS = 130, SWIPE_PX = 60
+// Two fingers pinch when they move apart or together more than they move as one.
+const PINCH_AIM_PX = 16
+// How long a two-finger tap waits for a second one before it is a right click.
+const SECOND_TAP_MS = 220
 // Back and forward: a sideways swipe with two fingers, or with one from the edge like on an iPhone,
 // that keeps its pace from the first movement on.
 const SWIPE_AIM_PX = 16, NAV_PX = 50, NAV_MS = 500, NAV_SETTLE_MS = 120, NAV_PACE = 0.25
@@ -635,6 +641,7 @@ let points = new Map()
 let gesture = null
 let coastUntil = 0
 let holdTimer = 0
+let rightTimer = 0
 let lastTap = { time: 0, count: 0 }
 // Slow movement stays precise and fast movement covers the screen.
 function gain(speed, low, high) {
@@ -667,7 +674,7 @@ function onStart(e) {
     gesture = {
       start: now, time: e.timeStamp, fingers: 0, dx: 0, dy: 0, speed: 0, vx: 0, vy: 0, scrolledAt: 0,
       edge, inward, scrollMode: oneFingerScroll, stopsCoast: (edge || oneFingerScroll) && now < coastUntil,
-      moved: false, swiped: false, paired: false, held: false, swipe: 'aiming', swipeAt: 0, heldX: 0, heldY: 0, dragging: false,
+      moved: false, swiped: false, paired: false, held: false, pair: null, again: false, swipe: 'aiming', swipeAt: 0, heldX: 0, heldY: 0, dragging: false,
       afterTap: now - lastTap.time < TAP_MS,
     }
     pad.classList.add('active')
@@ -677,9 +684,39 @@ function onStart(e) {
     const [a, b] = e.touches
     const gap = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     gesture.paired = now - gesture.start < PAIR_MS && gap > PAIR_MIN_PX && gap < PAIR_MAX_PX
+    gesture.pair = { ...measure(e.touches), state: 'aiming' }
+    if (gesture.paired && rightTimer) {
+      clearTimeout(rightTimer)
+      rightTimer = 0
+      gesture.again = true
+    }
   }
   gesture.fingers = Math.max(gesture.fingers, e.touches.length)
   track(e.touches)
+}
+
+function measure([a, b]) {
+  return {
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2,
+    spread: Math.max(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), 1),
+  }
+}
+
+// True while the fingers pinch, or while it is too early to tell.
+function pinch(g, touches) {
+  const now = measure(touches), pair = g.pair
+  if (pair.state === 'aiming') {
+    const apart = Math.abs(now.spread - pair.spread)
+    const along = Math.hypot(now.x - pair.x, now.y - pair.y)
+    if (Math.max(apart, along) < PINCH_AIM_PX) return true
+    pair.state = apart > along ? 'pinch' : 'pan'
+  } else if (pair.state === 'pinch') {
+    send('zoom', { z: Math.log(now.spread / pair.last) })
+  }
+  pair.last = now.spread
+  g.moved ||= pair.state === 'pinch'
+  return pair.state === 'pinch'
 }
 
 function isSideways(g) {
@@ -728,6 +765,14 @@ function onMove(e) {
   g.speed += (Math.hypot(dx, dy) / dt - g.speed) * 0.5
   g.dx += dx
   g.dy += dy
+  if (g.fingers === 2 && e.touches.length === 2 && pinch(g, e.touches)) {
+    if (g.pair.state === 'aiming') g.unsent = { x: (g.unsent?.x ?? 0) + dx, y: (g.unsent?.y ?? 0) + dy }
+    return
+  }
+  // The movement spent on telling a pan from a pinch still counts.
+  dx += g.unsent?.x ?? 0
+  dy += g.unsent?.y ?? 0
+  g.unsent = null
   if (!g.moved && Math.hypot(g.dx, g.dy) < (SLOP[g.fingers] ?? 10)) return
   if (!g.moved && g.edge && !g.held && Math.abs(g.dy) > Math.abs(g.dx)) {
     g.scrollMode = true
@@ -784,6 +829,7 @@ function onEnd(e) {
 
 function finish(e, g, now) {
   if (g.held && !g.dragging) send('ready', { on: false })
+  if (g.pair?.state === 'pinch') return send('zoomend')
 
   if (g.dragging) return send('up')
   if (g.swipe === 'sideways' && g.fingers <= 2) {
@@ -805,7 +851,14 @@ function finish(e, g, now) {
     return
   }
   if (e.type === 'touchcancel' || now - g.start > TAP_MS) return
-  if (g.paired && g.fingers === 2) return send('right')
+  if (g.paired && g.fingers === 2) {
+    if (g.again) return send('smartzoom')
+    rightTimer = setTimeout(() => {
+      rightTimer = 0
+      send('right')
+    }, SECOND_TAP_MS)
+    return
+  }
   if (g.fingers > 2) return
   lastTap = { time: now, count: g.afterTap ? lastTap.count % 3 + 1 : 1 }
   send('click', { n: lastTap.count })

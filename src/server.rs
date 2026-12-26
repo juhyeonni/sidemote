@@ -68,6 +68,11 @@ pub enum Command {
     Navigate {
         k: String,
     },
+    Zoom {
+        z: f64,
+    },
+    ZoomEnd,
+    SmartZoom,
     Media {
         k: String,
     },
@@ -261,6 +266,7 @@ impl Server {
         if ready {
             let _ = self.commands.send(Command::Ready { on: false });
         }
+        let _ = self.commands.send(Command::ZoomEnd);
         let _ = self.commands.send(Command::Pointer { on: false });
         let _ = self.commands.send(Command::Fling { x: 0.0, y: 0.0 });
     }

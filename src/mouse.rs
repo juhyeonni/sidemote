@@ -9,6 +9,7 @@ use core_graphics::event::{
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use core_graphics::geometry::CGPoint;
 
+use foreign_types::ForeignType;
 use serde::Deserialize;
 
 use crate::hud::Label;
@@ -44,6 +45,20 @@ const ACTIVATION_DELAY: Duration = Duration::from_millis(30);
 // Hangul input methods pass the space key through, so they leave the attached text alone.
 // macOS drops made-up codes above 126.
 const TEXT_KEY: u16 = KeyCode::SPACE;
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventSetType(event: *mut std::ffi::c_void, kind: u32);
+}
+
+// Undocumented: how the window server describes trackpad gestures.
+const GESTURE_EVENT: u32 = 29;
+const GESTURE_KIND: u32 = 110;
+const GESTURE_PHASE: u32 = 132;
+const ZOOM_AMOUNT: u32 = 113;
+const ZOOM_GESTURE: i64 = 8;
+const SMART_ZOOM_GESTURE: i64 = 22;
+/// An app that was just woken drops gestures for a moment longer than clicks.
+const GESTURE_DELAY: Duration = Duration::from_millis(120);
 const OFF_SCREEN: CGPoint = CGPoint { x: -1.0, y: -1.0 };
 const SCROLL_PAUSE: Duration = Duration::from_millis(150);
 const MARK_INTERVAL: Duration = Duration::from_millis(15);
@@ -74,6 +89,13 @@ impl Mode {
             Self::Media => Label("music.note", "미디어"),
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum ZoomStage {
+    Began = 1,
+    Changed = 2,
+    Ended = 4,
 }
 
 /// What just happened at the cursor.
@@ -331,6 +353,43 @@ impl Mouse {
         press_key(KeyCode::CONTROL, false, CGEventFlags::empty());
     }
 
+    /// Magnifies by a fraction of the current size, like a pinch on a trackpad.
+    pub fn zoom(&mut self, amount: f64, stage: ZoomStage) {
+        if stage == ZoomStage::Began {
+            self.aim_gesture();
+        }
+        self.gesture(ZOOM_GESTURE, |event| {
+            event.set_integer_value_field(GESTURE_PHASE, stage as i64);
+            event.set_double_value_field(ZOOM_AMOUNT, amount);
+        });
+    }
+
+    /// Fits what is under the cursor to the window, or goes back.
+    pub fn smart_zoom(&mut self) {
+        self.aim_gesture();
+        self.gesture(SMART_ZOOM_GESTURE, |_| {});
+    }
+
+    fn aim_gesture(&mut self) {
+        self.aim();
+        if self.activate() {
+            sleep(GESTURE_DELAY);
+        }
+    }
+
+    fn gesture(&self, kind: i64, describe: impl Fn(&CGEvent)) {
+        let Some(event) = source().and_then(|s| CGEvent::new(s).ok()) else {
+            return;
+        };
+        unsafe { CGEventSetType(event.as_ptr().cast(), GESTURE_EVENT) };
+        event.set_integer_value_field(GESTURE_KIND, kind);
+        describe(&event);
+        if let Some(point) = self.separate {
+            event.set_location(point);
+        }
+        self.send(&event);
+    }
+
     fn show_scroll(&mut self, dx: f64, dy: f64) {
         if dx == 0.0 && dy == 0.0 {
             return;
@@ -467,24 +526,29 @@ impl Mouse {
     }
 
     // Inactive windows swallow the first click, so their app has to believe it is active.
-    fn activate(&mut self) {
-        let Some(target) = self.target else { return };
+    // True if it was not and had to be told.
+    fn activate(&mut self) -> bool {
+        let Some(target) = self.target else {
+            return false;
+        };
         if self.activated.is_some_and(|a| a.same_app(target)) {
-            return;
+            return false;
         }
         self.deactivate();
-        if !target.is_frontmost() {
-            target.pretend_active(true);
-            self.activated = Some(target);
-            sleep(ACTIVATION_DELAY);
-            // The first click only makes the window key, so spend one off screen.
-            for kind in [CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
-                if let Some(event) = mouse_event(kind, OFF_SCREEN, CGMouseButton::Left) {
-                    target.post(&event);
-                }
-            }
-            sleep(ACTIVATION_DELAY);
+        if target.is_frontmost() {
+            return false;
         }
+        target.pretend_active(true);
+        self.activated = Some(target);
+        sleep(ACTIVATION_DELAY);
+        // The first click only makes the window key, so spend one off screen.
+        for kind in [CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+            if let Some(event) = mouse_event(kind, OFF_SCREEN, CGMouseButton::Left) {
+                target.post(&event);
+            }
+        }
+        sleep(ACTIVATION_DELAY);
+        true
     }
 
     fn deactivate(&mut self) {
