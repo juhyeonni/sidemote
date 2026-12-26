@@ -24,6 +24,7 @@ the permission is lost on every rebuild. Set `SIGN_IDENTITY` to use another cert
 | Tap / double tap | Click / double click |
 | Tap, touch again, pause until the pad changes color, then move | Drag |
 | Two fingers | Scroll |
+| One finger inward from the left / right edge | Back / forward |
 | Two-finger quick flick right / left | Back / forward |
 | Two-finger tap | Right click |
 | Three fingers left / right | Switch desktop |

@@ -256,6 +256,8 @@
     <div><dt>탭</dt><dd>클릭</dd></div>
     <div><dt>두 손가락 탭</dt><dd>우클릭</dd></div>
     <div><dt>두 손가락 밀기</dt><dd>스크롤</dd></div>
+    <div><dt>왼쪽 끝에서 안으로 넘기기</dt><dd>뒤로</dd></div>
+    <div><dt>오른쪽 끝에서 안으로 넘기기</dt><dd>앞으로</dd></div>
     <div><dt>두 손가락으로 옆으로 휙</dt><dd>뒤로 · 앞으로</dd></div>
     <div><dt>탭하고 다시 대고 잠깐 멈췄다 끌기</dt><dd>드래그</dd></div>
     <div><dt>세 손가락 좌우</dt><dd>데스크탑 전환</dd></div>
@@ -264,7 +266,11 @@
   </dl>
 </dialog>
 <script>
-const TAP_MS = 250, HOLD_MS = 130, SWIPE_PX = 60, FLICK_MS = 250
+const TAP_MS = 250, HOLD_MS = 130, SWIPE_PX = 60
+// Back and forward: a sideways swipe with two fingers, or with one from the edge like on an iPhone,
+// that keeps its pace from the first movement on.
+const SWIPE_AIM_PX = 16, NAV_PX = 50, NAV_MS = 500, NAV_SETTLE_MS = 120, NAV_PACE = 0.25
+const EDGE_NAV_PX = 100, EDGE_NAV_MS = 800, EDGE_NAV_PACE = 0.4
 const PAIR_MS = 80, PAIR_MIN_PX = 30, PAIR_MAX_PX = 260
 const EDGE_PX = 32
 const SLOP = { 1: 4, 2: 6, 3: 10 }
@@ -651,14 +657,17 @@ function onStart(e) {
   e.preventDefault()
   const now = performance.now()
   if (!gesture) {
-    const edge = e.touches[0].clientX > window.innerWidth - EDGE_PX
+    const x = e.touches[0].clientX
+    const edge = x > window.innerWidth - EDGE_PX
+    // Which way a one-finger swipe has to go: inward from the edge it started on.
+    const inward = x < EDGE_PX ? 1 : edge ? -1 : 0
     const oneFingerScroll = mode === 'cursor' && options.scroll
     send('stop')
     pingEvery(2000)
     gesture = {
       start: now, time: e.timeStamp, fingers: 0, dx: 0, dy: 0, speed: 0, vx: 0, vy: 0, scrolledAt: 0,
-      edge, scrollMode: oneFingerScroll, stopsCoast: (edge || oneFingerScroll) && now < coastUntil,
-      moved: false, swiped: false, paired: false, held: false, flick: null, flickX: 0, dragging: false,
+      edge, inward, scrollMode: oneFingerScroll, stopsCoast: (edge || oneFingerScroll) && now < coastUntil,
+      moved: false, swiped: false, paired: false, held: false, swipe: 'aiming', swipeAt: 0, heldX: 0, heldY: 0, dragging: false,
       afterTap: now - lastTap.time < TAP_MS,
     }
     pad.classList.add('active')
@@ -674,7 +683,31 @@ function onStart(e) {
 }
 
 function isSideways(g) {
-  return Math.abs(g.dx) > Math.abs(g.dy) * 2
+  return Math.abs(g.dx) > Math.abs(g.dy) * 1.5
+}
+
+function sendHeld(g, type) {
+  send(type, { x: g.heldX, y: g.heldY })
+  g.heldX = g.heldY = 0
+}
+
+// Holds the movement back while it can still become a back or forward swipe.
+function mayNavigate(g, now) {
+  if (g.swipe === 'scroll') return false
+  g.swipeAt ||= now
+  const ms = now - g.swipeAt
+  if (Math.hypot(g.dx, g.dy) < SWIPE_AIM_PX) return ms < NAV_SETTLE_MS || giveUpSwipe(g)
+  const [limit, pace] = g.fingers === 2 ? [NAV_MS, NAV_PACE] : [EDGE_NAV_MS, EDGE_NAV_PACE]
+  const fast = ms < NAV_SETTLE_MS || Math.abs(g.dx) / ms > pace
+  const outward = g.fingers === 1 && g.dx * g.inward < 0
+  if (!isSideways(g) || outward || !fast || ms > limit) return giveUpSwipe(g)
+  g.swipe = 'sideways'
+  return true
+}
+
+function giveUpSwipe(g) {
+  g.swipe = 'scroll'
+  return false
 }
 
 function onMove(e) {
@@ -696,7 +729,10 @@ function onMove(e) {
   g.dx += dx
   g.dy += dy
   if (!g.moved && Math.hypot(g.dx, g.dy) < (SLOP[g.fingers] ?? 10)) return
-  if (!g.moved && g.edge && !g.held && Math.abs(g.dy) > Math.abs(g.dx)) g.scrollMode = true
+  if (!g.moved && g.edge && !g.held && Math.abs(g.dy) > Math.abs(g.dx)) {
+    g.scrollMode = true
+    g.inward = 0
+  }
   g.moved = true
 
   if (g.fingers === 1 && !g.scrollMode) {
@@ -705,7 +741,10 @@ function onMove(e) {
       send('down')
     }
     const k = gain(g.speed, 0.8, 4.8)
-    send('move', { x: dx * k, y: dy * k })
+    g.heldX += dx * k
+    g.heldY += dy * k
+    if (!g.dragging && g.inward && mayNavigate(g, performance.now())) return
+    sendHeld(g, 'move')
     return
   }
   if (g.fingers === e.touches.length && g.fingers <= 2) {
@@ -715,18 +754,11 @@ function onMove(e) {
     g.vx += (x / dt - g.vx) * 0.4
     g.vy += (y / dt - g.vy) * 0.4
     const now = performance.now()
-    // A sideways start may be a back/forward flick, so hold the scroll until that is settled.
-    g.flick ??= g.fingers === 2 && isSideways(g)
-    if (g.flick) {
-      g.flickX += x
-      if (now - g.start < FLICK_MS) return
-      g.flick = false
-      g.scrolledAt = now
-      send('scroll', { x: g.flickX, y })
-      return
-    }
+    g.heldX += x
+    g.heldY += y
+    if ((g.fingers === 2 || g.inward) && mayNavigate(g, now)) return
     g.scrolledAt = now
-    send('scroll', { x, y })
+    sendHeld(g, 'scroll')
     return
   }
   if (g.fingers === 3 && !g.swiped && Math.hypot(g.dx, g.dy) > SWIPE_PX) {
@@ -754,8 +786,11 @@ function finish(e, g, now) {
   if (g.held && !g.dragging) send('ready', { on: false })
 
   if (g.dragging) return send('up')
-  if (g.flick && g.fingers === 2 && isSideways(g) && Math.abs(g.dx) > SWIPE_PX) {
-    return send('navigate', { k: g.dx > 0 ? 'back' : 'forward' })
+  if (g.swipe === 'sideways' && g.fingers <= 2) {
+    if (Math.abs(g.dx) > (g.fingers === 2 ? NAV_PX : EDGE_NAV_PX)) {
+      return send('navigate', { k: g.dx > 0 ? 'back' : 'forward' })
+    }
+    if (g.fingers === 1 && !g.scrollMode) sendHeld(g, 'move')
   }
   if (g.scrolledAt) {
     const coasting = g.fingers <= 2 && now - g.scrolledAt < 80
