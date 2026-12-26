@@ -40,6 +40,8 @@ the full list. The Mac names the new mode beside the cursor.
   move for a red pointer. A silent looping video keeps the phone awake.
 - **미디어**: play, skip, mute and volume, for whichever app is playing.
 
+"버튼 햅틱" in the list makes the presentation and media buttons tick on an iPhone (off by default).
+
 "스크롤 전용" in the list makes one finger scroll instead of moving the cursor. Taps still click,
 except while the page is coasting, when a tap only stops it.
 
