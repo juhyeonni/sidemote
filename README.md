@@ -3,7 +3,9 @@
 **Your phone is the remote for your Mac.** Cursor, keyboard, slides and media, with nothing to install on
 the phone.
 
-![The mode panel, slides and media on a phone](docs/phone.png)
+[![A finger on the phone moves an orange cursor on the Mac and presses a button](docs/tutorial.webp)](https://juhyeonni.github.io/sidemote/)
+
+**[See how it works in four steps](https://juhyeonni.github.io/sidemote/)**
 
 - **Its own cursor.** Point, click and type in any window while your mouse and the front app stay put.
 - **Made to use without looking.** Real trackpad gestures, and the Mac shows what happened beside the cursor.
@@ -26,6 +28,8 @@ cd sidemote
 It starts at login. `./install.sh --remove` uninstalls it.
 
 ## Use
+
+![The mode panel, slides and media on a phone](docs/phone.png)
 
 | On the phone | On the Mac |
 | --- | --- |
