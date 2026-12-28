@@ -13,7 +13,22 @@ the phone.
 
 ## Install
 
-Needs macOS 13 or later, [Rust](https://rustup.rs) 1.92 or later, and the Xcode command line tools.
+Needs macOS 13 or later.
+
+1. Download `Sidemote.zip` from [Releases](https://github.com/juhyeonni/sidemote/releases), unzip it, and
+   move Sidemote to Applications.
+2. Open it. macOS blocks it, because it is not notarized by Apple. Go to System Settings > Privacy &
+   Security, scroll down and choose **Open Anyway**.
+3. Turn on **Sidemote** in System Settings > Privacy & Security > Accessibility.
+4. Press **Allow this network** in the window, if you trust it.
+5. Scan the code with your phone.
+
+To start it at login, add it in System Settings > General > Login Items.
+
+<details>
+<summary>Build it yourself</summary>
+
+Needs [Rust](https://rustup.rs) 1.92 or later and the Xcode command line tools.
 
 ```sh
 git clone https://github.com/juhyeonni/sidemote
@@ -21,11 +36,8 @@ cd sidemote
 ./install.sh
 ```
 
-1. Turn on **Sidemote** in System Settings > Privacy & Security > Accessibility.
-2. Press **Allow this network** in the window, if you trust it.
-3. Scan the code with your phone.
-
-It starts at login. `./install.sh --remove` uninstalls it.
+Then follow steps 3 to 5. This one starts at login. `./install.sh --remove` uninstalls it.
+</details>
 
 ## Use
 

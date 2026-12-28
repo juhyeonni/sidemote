@@ -2,6 +2,7 @@
 
 ```sh
 ./bundle.sh                              # builds dist/Sidemote.app
+./bundle.sh --release                    # the same for every Mac, as a zip
 cargo test
 cd web && npm ci && npm test
 ```
