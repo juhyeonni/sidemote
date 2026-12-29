@@ -15,7 +15,13 @@ the phone.
 
 Needs macOS 13 or later.
 
-1. Download `Sidemote.zip` from [Releases](https://github.com/juhyeonni/sidemote/releases), unzip it, and
+1. Install it with [Homebrew](https://brew.sh):
+
+   ```sh
+   brew install --cask juhyeonni/tap/sidemote
+   ```
+
+   Or download `Sidemote.zip` from [Releases](https://github.com/juhyeonni/sidemote/releases), unzip it, and
    move Sidemote to Applications.
 2. Open it. macOS blocks it, because it is not notarized by Apple. Go to System Settings > Privacy &
    Security, scroll down and choose **Open Anyway**.
@@ -24,6 +30,8 @@ Needs macOS 13 or later.
 5. Scan the code with your phone.
 
 To start it at login, add it in System Settings > General > Login Items.
+
+With Homebrew, `brew upgrade --cask sidemote` updates it and `brew uninstall --cask sidemote` removes it.
 
 <details>
 <summary>Build it yourself</summary>
